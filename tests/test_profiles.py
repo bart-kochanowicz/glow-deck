@@ -64,7 +64,7 @@ class ProfileTests(unittest.TestCase):
         for layout in LAYOUTS:
             def top(text, layout=layout):
                 return dashboard.frame(sample, "#ff0000", layout, header=text).crop((0, 0, 330, 55))
-            empty = Image.new("RGB", (330, 55), "#080d13")
+            empty = Image.new("RGB", (330, 55), dashboard.BACKGROUND)
             self.assertIsNone(ImageChops.difference(top(""), empty).getbbox())
             self.assertIsNotNone(ImageChops.difference(top("PC"), top("")).getbbox())
 

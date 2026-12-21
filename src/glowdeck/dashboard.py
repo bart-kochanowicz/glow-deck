@@ -6,6 +6,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from glowdeck.profiles import DEFAULT_HEADER
 
+# Multiples of 8 stay neutral after conversion to RGB565.
+BACKGROUND, CARD, TRACK = "#101010", "#202020", "#383838"
+
 
 @lru_cache
 def font(size):
@@ -29,9 +32,9 @@ def fit_header(text, width):
 
 def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
     cpu, tc, gpu, tg, used, total = sample
-    image = Image.new("RGB", (480, 320), "#080d13")
+    image = Image.new("RGB", (480, 320), BACKGROUND)
     draw = ImageDraw.Draw(image)
-    white, muted = "#f4f7ff", "#9aaabb"
+    white, muted = "#f8f8f8", "#a8a8a8"
 
     def label(x, y, text, size, color=white, anchor="lm"):
         draw.text((x, y), text, font=font(size), fill=color, anchor=anchor)
@@ -44,7 +47,7 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
         label(458, 31, now.strftime("%d.%m.%Y"), 22, muted, "rm")
         label(240, 125, now.strftime("%H:%M"), 110, accent, "mm")
         for x, name, value in ((85, "CPU", tc), (240, "GPU", tg), (395, "RAM", round(100*used/total))):
-            draw.rounded_rectangle((x-70, 207, x+70, 304), 17, "#131d28")
+            draw.rounded_rectangle((x-70, 207, x+70, 304), 17, CARD)
             label(x, 232, name, 17, muted, "mm")
             suffix = "%" if name == "RAM" else "°C"
             label(x, 271, f"{value}{suffix}" if value is not None else "—", 32, anchor="mm")
@@ -60,15 +63,15 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
                 detail = f"{used:.1f} / {total:.1f} GB"
             label(240, y+10, detail, 21, muted, "mm")
             label(458, y+10, f"{value}%" if value is not None else "—", 23, anchor="rm")
-            draw.rounded_rectangle((22, y+35, 458, y+55), 9, "#253444")
+            draw.rounded_rectangle((22, y+35, 458, y+55), 9, TRACK)
             if value and value > 0:
                 draw.rounded_rectangle((22, y+35, 22+round(4.36*value), y+55), 9, accent)
         return image
 
     for name, value, temp, x in (("CPU", cpu, tc, 14), ("GPU", gpu, tg, 246)):
-        draw.rounded_rectangle((x, 62, x+220, 218), 20, "#131d28")
+        draw.rounded_rectangle((x, 62, x+220, 218), 20, CARD)
         box = (x+10, 95, x+100, 185)
-        draw.arc(box, 135, 405, "#2a3848", 10)
+        draw.arc(box, 135, 405, TRACK, 10)
         if value:
             draw.arc(box, 135, 135 + 2.7 * value, accent, 10)
         label(x+55, 142, f"{value}%" if value is not None else "—", 22, anchor="mm")
@@ -79,7 +82,7 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
     for i in range(44):
         x = 22 + i * 10
         draw.rounded_rectangle((x, 271, x+6, 300), 2,
-                               accent if i < round(44 * used / total) else "#253444")
+                               accent if i < round(44 * used / total) else TRACK)
     return image
 
 
