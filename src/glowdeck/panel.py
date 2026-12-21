@@ -1,5 +1,6 @@
 """Natywny panel Glow Deck (GTK 4)."""
 import colorsys
+import math
 import os
 import re
 import time
@@ -9,7 +10,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GLib, Gtk
+gi.require_version("Gsk", "4.0")
+gi.require_version("Graphene", "1.0")
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
 from PIL import Image, ImageDraw
 
 from glowdeck import dashboard, lighting, platforms
@@ -55,6 +58,7 @@ check:checked {background: #e6e6e6; border-color: #e6e6e6;}
 scale {padding: 8px 4px;}
 scale trough {background: #444444; min-height: 7px; border: none;}
 scale highlight {background: #c8c8c8;}
+scale:disabled, label:disabled {opacity: 0.6;}
 scale slider {background: white; border: none; min-height: 20px; min-width: 20px;}
 .preview {border: 5px solid #0c0c0c; border-radius: 17px;}
 """
@@ -78,13 +82,143 @@ def picture(widget, image):
                                                data, image.width * 3))
 
 
-def spectrum():
-    im = Image.new("RGB", (440, 150))
-    draw = ImageDraw.Draw(im)
-    for x in range(im.width):
-        draw.line((x, 0, x, 149), tuple(round(c*255) for c in colorsys.hsv_to_rgb(x/439, 1, 1)))
-    mask = Image.linear_gradient("L").resize(im.size).point(lambda n: min(255, int(n*1.35)))
-    return Image.composite(im, Image.new("RGB", im.size, "white"), mask)
+def point(x, y):
+    return Graphene.Point().init(x, y)
+
+
+def rect(x, y, width, height):
+    return Graphene.Rect().init(x, y, width, height)
+
+
+def rounded(area, radius):
+    shape = Gsk.RoundedRect()
+    shape.init_from_rect(area, radius)
+    return shape
+
+
+def rgba(text, alpha=1.0):
+    color = Gdk.RGBA()
+    color.parse(text)
+    color.alpha = alpha
+    return color
+
+
+def stop(offset, color):
+    item = Gsk.ColorStop()
+    item.offset = offset
+    item.color = color
+    return item
+
+
+def disc(snapshot, center, radius, color):
+    area = rect(center[0] - radius, center[1] - radius, 2 * radius, 2 * radius)
+    snapshot.push_rounded_clip(rounded(area, radius))
+    snapshot.append_color(rgba(color), area)
+    snapshot.pop()
+
+
+class ColorSample(Gtk.Widget):
+    color = "#FFFFFF"
+
+    def set_color(self, color):
+        self.color = color
+        self.queue_draw()
+
+    def do_snapshot(self, snapshot):
+        area = rect(0, 0, self.get_width(), self.get_height())
+        snapshot.push_rounded_clip(rounded(area, 14))
+        snapshot.append_color(rgba(self.color), area)
+        snapshot.pop()
+
+
+class ColorWheel(Gtk.Widget):
+    """Hue around, saturation from the center. Sharp at any size and scale."""
+    MARGIN = 12  # room for the marker on the rim
+    HUES = ("#FF0000", "#FFFF00", "#00FF00", "#00FFFF", "#0000FF", "#FF00FF", "#FF0000")
+    KEYS = {Gdk.KEY_Left: (-1, 0), Gdk.KEY_Right: (1, 0), Gdk.KEY_Up: (0, 1), Gdk.KEY_Down: (0, -1)}
+
+    def __init__(self, picked):
+        super().__init__(hexpand=True, vexpand=True, focusable=True,
+                         tooltip_text="Kliknij lub przeciągnij. Strzałki zmieniają odcień i nasycenie.")
+        self.set_size_request(300, 300)
+        self.set_cursor(Gdk.Cursor.new_from_name("crosshair"))
+        self.picked = picked
+        self.hue = self.saturation = 0
+        self.color = "#FFFFFF"
+        self.hues = [stop(i / 6, rgba(color)) for i, color in enumerate(self.HUES)]
+        self.whites = [stop(0, rgba("#FFFFFF")), stop(1, rgba("#FFFFFF", 0))]
+        gesture = Gtk.GestureDrag()
+        gesture.connect("drag-begin", self.press)
+        gesture.connect("drag-update", self.drag)
+        self.add_controller(gesture)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.key)
+        self.add_controller(keys)
+        for signal in ("enter", "leave"):
+            focus = Gtk.EventControllerFocus()
+            focus.connect(signal, lambda *_: self.queue_draw())
+            self.add_controller(focus)
+
+    def geometry(self):
+        width, height = self.get_width(), self.get_height()
+        return width / 2, height / 2, max(1, min(width, height) / 2 - self.MARGIN)
+
+    def selected(self):
+        return "#%02X%02X%02X" % tuple(
+            round(c * 255) for c in colorsys.hsv_to_rgb(self.hue, self.saturation, 1))
+
+    def set_color(self, color):
+        # Keep the exact position when the color came from this wheel. Rounding
+        # to HEX would move the marker, and white would lose its hue.
+        if color.upper() != self.selected():
+            self.hue, self.saturation, _ = colorsys.rgb_to_hsv(
+                *[v / 255 for v in bytes.fromhex(color[1:])])
+        self.color = color
+        self.queue_draw()
+
+    def choose(self, hue, saturation):
+        self.hue, self.saturation = hue % 1, max(0, min(1, saturation))
+        self.picked(self.selected())
+
+    def pick(self, x, y):
+        cx, cy, radius = self.geometry()
+        dx, dy = x - cx, y - cy
+        self.choose(math.atan2(dx, -dy) / math.tau, math.hypot(dx, dy) / radius)
+
+    def press(self, gesture, x, y):
+        cx, cy, radius = self.geometry()
+        if math.hypot(x - cx, y - cy) > radius + self.MARGIN:
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        self.grab_focus()
+        self.pick(x, y)
+
+    def drag(self, gesture, dx, dy):
+        _, x, y = gesture.get_start_point()
+        self.pick(x + dx, y + dy)
+
+    def key(self, controller, value, code, state):
+        if value not in self.KEYS:
+            return False
+        turn, step = self.KEYS[value]
+        self.choose(self.hue + turn / 120, self.saturation + step / 40)
+        return True
+
+    def do_snapshot(self, snapshot):
+        cx, cy, radius = self.geometry()
+        area = rect(cx - radius, cy - radius, 2 * radius, 2 * radius)
+        center = point(cx, cy)
+        if self.has_visible_focus():
+            disc(snapshot, (cx, cy), radius + 5, "#C8C8C8")
+            disc(snapshot, (cx, cy), radius + 3, "#1F1F1F")
+        snapshot.push_rounded_clip(rounded(area, radius))
+        snapshot.append_conic_gradient(area, center, 0, self.hues)
+        snapshot.append_radial_gradient(area, center, radius, radius, 0, 1, self.whites)
+        snapshot.pop()
+        angle, distance = self.hue * math.tau, self.saturation * radius
+        marker = cx + distance * math.sin(angle), cy - distance * math.cos(angle)
+        for size, color in ((12, "#202020"), (10.5, "#FFFFFF"), (7.5, self.color)):
+            disc(snapshot, marker, size, color)
 
 
 class Panel(Gtk.ApplicationWindow):
@@ -103,7 +237,6 @@ class Panel(Gtk.ApplicationWindow):
         self.loading = True
         self.mode_buttons = {}
         self.mode = 1
-        self.palette = spectrum()
         self.color = "#54EAC9"
         root = box(True, 14)
         for side in ("top", "bottom", "start", "end"):
@@ -140,17 +273,27 @@ class Panel(Gtk.ApplicationWindow):
             card.append(label(text, "heading"))
             card.append(label(subtitle, "muted"))
         left.set_hexpand(True)
-        self.field = Gtk.Picture()
-        self.field.set_size_request(440, 150)
-        self.field.set_content_fit(Gtk.ContentFit.FILL)
-        left.append(self.field)
-        gesture = Gtk.GestureDrag()
-        gesture.connect("drag-begin", self.pick)
-        gesture.connect("drag-update", self.drag)
-        self.field.add_controller(gesture)
-        swatches = box(False, 10)
-        left.append(swatches)
-        for color in ("#FF536D", "#FF9A48", "#FFDE64", "#54EAC9", "#508FFF", "#B079FF", "#FFFFFF"):
+        picker = box(False, 20)
+        left.append(picker)
+        self.wheel = ColorWheel(self.choose)
+        picker.append(self.wheel)
+        side = box(True, 10)
+        side.set_valign(Gtk.Align.CENTER)
+        picker.append(side)
+        side.append(label("Wybrany kolor", "muted"))
+        self.swatch = ColorSample()
+        self.swatch.set_size_request(-1, 64)
+        side.append(self.swatch)
+        self.entry = Gtk.Entry(max_length=7, width_chars=8, tooltip_text="Kod HEX, np. #00FFCC")
+        self.entry.connect("changed", self.hex_changed)
+        side.append(self.entry)
+        ready = label("Gotowe kolory", "muted")
+        ready.set_margin_top(10)
+        side.append(ready)
+        swatches = Gtk.Grid(row_spacing=10, column_spacing=10)
+        side.append(swatches)
+        for index, color in enumerate(("#FF536D", "#FF9A48", "#FFDE64", "#6BE675",
+                                       "#54EAC9", "#508FFF", "#B079FF", "#FFFFFF")):
             btn = Gtk.Button(tooltip_text=color, valign=Gtk.Align.CENTER)
             css = Gtk.CssProvider()
             btn.add_css_class("sw" + color[1:])
@@ -161,10 +304,7 @@ class Panel(Gtk.ApplicationWindow):
                 f" {name}:hover {{outline: 2px solid white;}}".encode())
             Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
             btn.connect("clicked", lambda _, c=color: self.choose(c))
-            swatches.append(btn)
-        self.entry = Gtk.Entry(max_length=7, width_chars=8, hexpand=True)
-        self.entry.connect("changed", self.hex_changed)
-        swatches.append(self.entry)
+            swatches.attach(btn, index % 4, index // 4, 1, 1)
         row = box()
         row.append(label("Jasność"))
         self.level = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
@@ -194,16 +334,17 @@ class Panel(Gtk.ApplicationWindow):
         self.cycle_row.append(label("Pełny cykl"))
         self.cycle = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, MIN_CYCLE, MAX_CYCLE, 1)
         self.cycle.set_hexpand(True)
-        self.cycle.set_tooltip_text("Krótszy czas oznacza szybsze przejścia")
+        self.cycle.set_tooltip_text("Prędkość Tęczy. Krótszy czas oznacza szybsze przejścia")
         self.cycle.connect("value-changed", self.speed_changed)
         self.cycle_row.append(self.cycle)
         self.duration = label("", "live")
         self.duration.set_width_chars(6)
         self.cycle_row.append(self.duration)
-        self.cycle_row.set_visible(False)
+        self.cycle_row.set_sensitive(False)
         left.append(self.cycle_row)
-        self.rgb_note = label("", "muted")
-        self.rgb_note.set_vexpand(True)
+        self.rgb_note = label("", "error")
+        self.rgb_note.connect("notify::label", lambda note, _: note.set_visible(bool(note.get_text())))
+        self.rgb_note.set_visible(False)
         left.append(self.rgb_note)
         self.apply = Gtk.Button(label="Zastosuj RGB")
         self.apply.add_css_class("primary")
@@ -471,7 +612,10 @@ class Panel(Gtk.ApplicationWindow):
         for kind, note in ((DISPLAY, self.usb_note), (LIGHTING, self.rgb_note)):
             try:
                 path, accessible = self.platform.probe(kind)
-                note.set_text(f"Gotowe  ·  {path}" if accessible else self.platform.access_hint)
+                if not accessible:
+                    note.set_text(self.platform.access_hint)
+                elif kind == DISPLAY:
+                    note.set_text(f"Gotowe  ·  {path}")
             except OSError as error:
                 note.set_text(str(error))
 
@@ -488,7 +632,7 @@ class Panel(Gtk.ApplicationWindow):
     def select_mode(self, btn, mode):
         if btn.get_active():
             self.mode = mode
-            self.cycle_row.set_visible(mode == SPECTRUM)
+            self.cycle_row.set_sensitive(mode == SPECTRUM)
             self.mark_changes()
 
     def choose(self, color):
@@ -502,27 +646,13 @@ class Panel(Gtk.ApplicationWindow):
             self.mark_changes()
             return
         self.color = "#" + value.lstrip("#")
-        hue, sat, _ = colorsys.rgb_to_hsv(*[v/255 for v in bytes.fromhex(self.color[1:])])
-        x, y = round(hue*439), round(sat*110)
-        field = self.palette.copy()
-        draw = ImageDraw.Draw(field)
-        for r, color in ((10, "black"), (8, "white")):
-            draw.ellipse((x-r, y-r, x+r, y+r), outline=color, width=2)
-        picture(self.field, field)
+        self.wheel.set_color(self.color)
+        self.swatch.set_color(self.color)
         self.screen_changed()
-
-    def pick(self, gesture, x, y):
-        px = max(0, min(439, int(x*440/self.field.get_width())))
-        py = max(0, min(149, int(y*150/self.field.get_height())))
-        self.choose("#%02X%02X%02X" % self.palette.getpixel((px, py)))
-
-    def drag(self, gesture, dx, dy):
-        _, x, y = gesture.get_start_point()
-        self.pick(gesture, x+dx, y+dy)
 
     def submit_rgb(self, button):
         rgb, mode = led_setting(self.color, round(self.level.get_value()), self.mode)
-        self.rgb_note.set_text("Wysyłanie ustawień…")
+        button.set_label("Wysyłanie…")
         self.applying = True
         self.mark_changes()
         button.set_sensitive(False)
@@ -533,11 +663,8 @@ class Panel(Gtk.ApplicationWindow):
     def rgb_result(self, future):
         self.applying = False
         self.hex_changed(self.entry)
-        if future.exception():
-            self.rgb_note.set_text(str(future.exception()))
-        else:
-            count = future.result()
-            self.rgb_note.set_text("MSI ustawione · " + (f"RAM × {count}" if count else "brak zgodnego RAM"))
+        self.apply.set_label("Zastosuj RGB")
+        self.rgb_note.set_text(str(future.exception() or ""))
 
     def toggle_screen(self, button):
         if self.streaming:

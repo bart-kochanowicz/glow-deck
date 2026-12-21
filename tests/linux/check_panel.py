@@ -14,7 +14,7 @@ config = tempfile.TemporaryDirectory()
 os.environ["XDG_CONFIG_HOME"] = config.name
 
 from glowdeck import panel  # noqa: E402, I001
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 
@@ -41,11 +41,19 @@ def answer(response, text=None):
 
 
 def check(rgb):
-    app = Gtk.Application(application_id="pl.glowdeck.Test")
+    app = Gtk.Application(application_id="pl.glowdeck.Test", flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.register()
     panel.activate(app)
     win = app.get_windows()[0]
     shot("start")
+    cx, cy, radius = win.wheel.geometry()
+    for x, y, color in ((0, -radius, "#FF0000"), (0, radius, "#00FFFF"), (0, 0, "#FFFFFF"),
+                        (0, -5 * radius, "#FF0000"), (0, -radius / 2, "#FF8080")):
+        win.wheel.pick(cx + x, cy + y)
+        assert win.entry.get_text() == color, (x, y, win.entry.get_text())
+    for key, color in ((Gdk.KEY_Up, "#FF7979"), (Gdk.KEY_Right, "#FF8079")):
+        assert win.wheel.key(None, key, 0, 0)
+        assert win.entry.get_text() == color, win.entry.get_text()
     win.choose("#FF536D")
     win.header.set_text("Zażółć gęślą jaźń")
     win.layout.set_selected(1)
@@ -65,6 +73,7 @@ def check(rgb):
     win.selector.set_selected(1)
     wait()
     assert win.profiles.active == "Wieczór"
+    assert win.rgb_note.get_text() == ""
     assert win.header.get_text() == "Zażółć gęślą jaźń"
     assert win.snapshot().cycle_seconds == 12 and rgb.call_args.args == ((76, 76, 76), 4, 12)
 

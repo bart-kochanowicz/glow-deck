@@ -58,7 +58,7 @@ do SMBus, których `devices` nie zmienia.
 
 ## Panel
 
-**Oświetlenie RGB.** Wybierz kolor na palecie lub wpisz HEX, ustaw jasność
+**Oświetlenie RGB.** Wybierz kolor na kole barw lub wpisz HEX, ustaw jasność
 i efekt, a potem kliknij **Zastosuj RGB**. Suwak **Pełny cykl** ustala czas
 przejścia Tęczy przez wszystkie kolory, od 4 do 120 sekund.
 
