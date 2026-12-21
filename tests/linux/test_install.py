@@ -1,12 +1,19 @@
+import contextlib
 import hashlib
+import io
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import devices
-import glow_deck
-import repository
+import glowdeck
+from glowdeck.platforms.linux import commands, devices
+from glowdeck.platforms.linux import signalrgb_repo as repository
+
+REAL_RUN = subprocess.run
 
 
 class MetadataTests(unittest.TestCase):
@@ -50,7 +57,8 @@ SHA256: abc
 
     def test_wrong_key_stops_before_fetching_release(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(repository, "download") as download:
-            with patch("subprocess.check_output", return_value="pub:\nfpr:::::::::bad:"), self.assertRaises(ValueError):
+            with patch("subprocess.check_output", return_value="pub:\nfpr:::::::::bad:"), \
+                    self.assertRaises(ValueError):
                 repository.verify_release(Path(temp))
             download.assert_called_once()
 
@@ -86,7 +94,7 @@ class LocalTests(unittest.TestCase):
     def test_compat_links_only_for_missing_library_names(self):
         for name in ("libbz2.so.1", "libtesseract.so.5", "libtesseract.so.5.5"):
             (self.root / name).touch()
-        glow_deck.link_libraries(self.root, self.root)
+        commands.link_libraries(self.root, self.root)
         self.assertTrue((self.root / "compat/libbz2.so.1.0").samefile(self.root / "libbz2.so.1"))
         self.assertFalse((self.root / "compat/libtesseract.so.5").exists())
 
@@ -110,12 +118,30 @@ class LocalTests(unittest.TestCase):
         (stage / "version").write_text("new")
         desktop = self.root / "app.desktop"
         desktop.write_text("old")
-        with patch.multiple(glow_deck, CURRENT=current, DESKTOP=desktop):
+        with patch.multiple(commands, CURRENT=current, DESKTOP=desktop):
             with self.assertRaises(FileNotFoundError):
-                glow_deck.activate(stage, self.root / "missing.desktop")
+                commands.activate(stage, self.root / "missing.desktop")
         self.assertEqual((current / "version").read_text(), "old")
         self.assertEqual(desktop.read_text(), "old")
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_autostart_replaces_flat_copy_and_runs_standalone(self):
+        root = self.root / "glow-deck"
+        old = root / "autostart/hardware.py"
+        old.parent.mkdir(parents=True)
+        old.write_text("old")
+        entry = self.root / "config/autostart/glow-deck.desktop"
+        with contextlib.redirect_stdout(io.StringIO()), \
+                patch.multiple(commands, ROOT=root, AUTOSTART=entry, CONFIG=self.root / "config"), \
+                patch("subprocess.run"):
+            commands.autostart(True)
+            commands.autostart(True)
+            self.assertFalse(old.exists())
+            self.assertIn(f'"{root}/autostart/run.py" run --autostart', entry.read_text())
+            for name in ("72-glow-deck.rules", "launch.sh"):
+                self.assertTrue((old.parent / "glowdeck/platforms/linux/data" / name).is_file())
+            result = REAL_RUN([sys.executable, old.parent / "run.py", "--version"], cwd="/",
+                              capture_output=True, text=True, env={"PATH": os.environ["PATH"]})
+            self.assertEqual(result.stdout.strip(), glowdeck.__version__, result.stderr)
+            commands.autostart(False)
+        self.assertFalse(entry.exists())
+        self.assertFalse(old.parent.exists())

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONPATH: src
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi python3-pil gir1.2-gtk-4.0 fonts-dejavu-core
+      - name: Lint
+        run: pipx run ruff==0.17.8 check .
+      - name: Test
+        run: /usr/bin/python3 -m unittest discover -t . -s tests -v
+
+  # Rdzeń bez sprzętu. Testy z tests/linux są tu pomijane.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install Pillow
+      - run: python -m unittest discover -t . -s tests -v

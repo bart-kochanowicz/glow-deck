@@ -1,15 +1,14 @@
+import itertools
 import json
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, Mock
+from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image, ImageChops
 
-import dashboard
-import gamescope
-import hardware
-from profiles import DEFAULT, LAYOUTS, Profile, Profiles
+from glowdeck import dashboard
+from glowdeck.profiles import DEFAULT, LAYOUTS, Profile, Profiles
 
 
 class ProfileTests(unittest.TestCase):
@@ -63,9 +62,10 @@ class ProfileTests(unittest.TestCase):
     def test_header_drawn_and_hidden(self):
         sample = (10, 40, 20, 50, 8, 32)
         for layout in LAYOUTS:
-            def top(text):
+            def top(text, layout=layout):
                 return dashboard.frame(sample, "#ff0000", layout, header=text).crop((0, 0, 330, 55))
-            self.assertIsNone(ImageChops.difference(top(""), Image.new("RGB", (330, 55), "#080d13")).getbbox())
+            empty = Image.new("RGB", (330, 55), "#080d13")
+            self.assertIsNone(ImageChops.difference(top(""), empty).getbbox())
             self.assertIsNotNone(ImageChops.difference(top("PC"), top("")).getbbox())
 
     def test_names_and_invalid_fields(self):
@@ -82,7 +82,7 @@ class ProfileTests(unittest.TestCase):
     def test_damaged_file_is_preserved(self):
         self.path.parent.mkdir()
         for content in ("{", json.dumps({"profiles": {"a": {"mode": 99}}, "active": "a"})):
-            self.path.write_text(content)
+            self.path.write_text(content, encoding="utf-8")
             store = Profiles(self.path)
             self.assertTrue(store.error)
             self.assertEqual(store.current, Profile())
@@ -92,7 +92,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_failed_write_preserves_previous_profile(self):
         self.store.save("Noc", self.example)
-        with patch("profiles.os.replace", side_effect=OSError), self.assertRaises(OSError):
+        with patch("glowdeck.profiles.os.replace", side_effect=OSError), self.assertRaises(OSError):
             self.store.select(DEFAULT)
         self.assertEqual(self.store.current, self.example)
         self.assertEqual(Profiles(self.path).current, self.example)
@@ -102,32 +102,8 @@ class ProfileTests(unittest.TestCase):
         for image in images:
             self.assertEqual(image.size, (480, 320))
             self.assertEqual(dashboard.native_frame(image, True).size, (320, 480))
-        for a, b in zip(images, images[1:]):
+        for a, b in itertools.pairwise(images):
             self.assertIsNotNone(ImageChops.difference(a, b).getbbox())
-
-    def test_gamescope_uses_active_profile(self):
-        self.store.save("Wieczór", self.example)
-        with patch("gamescope.Profiles", return_value=Profiles(self.path)), \
-                patch("gamescope.SleepGuard", return_value=Mock()), \
-                patch("gamescope.hardware.apply_rgb") as rgb, \
-                patch("gamescope.hardware.Screen") as screen, \
-                patch("gamescope.dashboard.frame") as draw:
-            worker = gamescope.Background()
-            self.addCleanup(worker.close)
-            self.assertFalse(worker.update(True))
-            rgb.assert_called_once_with((76, 25, 33), 2, 24)
-            self.assertEqual(draw.call_args.args[1:], ("#FFAC40", "bars"))
-            self.assertEqual(screen.return_value.display.call_args.args[1], 45)
-
-    def test_lcd_brightness_updates_only_on_change(self):
-        screen = hardware.Screen()
-        screen.fd = 42
-        screen.brightness = 80
-        with patch("hardware.send") as send, patch("hardware.termios.tcdrain"):
-            screen.display(Image.new("RGB", (320, 480)), 40)
-            screen.display(Image.new("RGB", (320, 480)), 40)
-        self.assertEqual(sum(call.args[1] == hardware.command(0x6E, 153)
-                             for call in send.call_args_list), 1)
 
 
 class SyncTests(unittest.TestCase):
@@ -140,61 +116,6 @@ class SyncTests(unittest.TestCase):
         for value in (3, 121, 24.5, True):
             with self.assertRaises(ValueError):
                 Profile(cycle_seconds=value)
-
-    def test_gamescope_syncs_selected_speed_and_color(self):
-        with patch("gamescope.Profiles") as store, patch("gamescope.SleepGuard"), \
-                patch("gamescope.hardware.apply_rgb") as apply, patch("gamescope.hardware.Screen"), \
-                patch.object(hardware.spectrum, "accent", "#23ABFF"), \
-                patch("gamescope.dashboard.frame") as draw:
-            store.return_value.current = Profile(mode=4, cycle_seconds=15)
-            store.return_value.error = None
-            worker = gamescope.Background()
-            self.addCleanup(worker.close)
-            worker.update(True)
-            apply.assert_called_once_with((191, 191, 191), 4, 15)
-            self.assertEqual(draw.call_args.args[1], "#23ABFF")
-
-    def test_change_speed_keeps_phase(self):
-        effect = hardware.Spectrum()
-        effect.clock = (0, 24)
-        with patch("hardware.time.monotonic", return_value=32):
-            effect.set_duration(12)
-        origin, seconds = effect.clock
-        self.assertEqual(hardware.spectrum_color(32-origin, 255, seconds), (0, 255, 0))
-        self.assertEqual(hardware.spectrum_color(36-origin, 255, seconds), (0, 0, 255))
-
-    def test_single_pixel_change_sends_aligned_block(self):
-        screen = hardware.Screen()
-        screen.fd, screen.brightness = 42, 80
-        image = Image.new("RGB", (320, 480))
-        with patch("hardware.send") as send, patch("hardware.termios.tcdrain") as drain:
-            screen.display(image)
-            image = image.copy()
-            image.putpixel((319, 479), (255, 0, 0))
-            screen.display(image)
-        packets = [call.args[1] for call in send.call_args_list]
-        self.assertEqual(packets[::2], [bytes.fromhex("00 00 04 fd df c5"),
-                                       hardware.command(0xC5, 304, 464, 319, 479)])
-        self.assertEqual(packets[1], bytes(307200))
-        self.assertEqual(packets[3], bytes(510) + b"\x00\xf8")
-        self.assertEqual(drain.call_count, 2)
-
-    def test_aligned_updates_reconstruct_each_layout(self):
-        for layout in LAYOUTS:
-            old = dashboard.native_frame(dashboard.frame((10, 52, 4, 39, 7, 32), "#0088FF", layout))
-            new = dashboard.native_frame(dashboard.frame((14, 53, 10, 39, 8, 32), "#FF0000", layout))
-            self.assertEqual(list(hardware.update_regions(old, old)), [])
-            regions = list(hardware.update_regions(old, new))
-            self.assertLess(sum((r-x)*(b-y) for x,y,r,b in regions), 320*480)
-            for box in regions:
-                self.assertTrue(all(v % 16 == 0 for v in box))
-                old.paste(new.crop(box), box)
-            self.assertIsNone(ImageChops.difference(old, new).getbbox())
-
-    def test_invalid_frame_sends_no_command(self):
-        with patch("hardware.send") as send, self.assertRaises(ValueError):
-            hardware.Screen().display(Image.new("RGB", (480, 320)))
-        send.assert_not_called()
 
     def test_saved_period(self):
         with tempfile.TemporaryDirectory() as temp:

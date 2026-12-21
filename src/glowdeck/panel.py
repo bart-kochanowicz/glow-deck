@@ -1,24 +1,33 @@
-#!/usr/bin/env python3
 """Natywny panel Glow Deck (GTK 4)."""
 import colorsys
 import os
 import re
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import gi
+
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
 from PIL import Image, ImageDraw
 
-import dashboard
-import hardware
-from profiles import (DEFAULT, DEFAULT_HEADER, HEADER_LIMIT, LAYOUTS, MAX_CYCLE,
-                      MIN_CYCLE, SPECTRUM, Profile, Profiles, lighting)
-from power import SleepGuard
-from tray import Tray
+from glowdeck import dashboard, lighting, platforms
+from glowdeck.drivers.turing import Screen
+from glowdeck.platforms.base import DISPLAY, LIGHTING
+from glowdeck.power import SleepGuard
+from glowdeck.profiles import (
+    DEFAULT,
+    DEFAULT_HEADER,
+    HEADER_LIMIT,
+    LAYOUTS,
+    MAX_CYCLE,
+    MIN_CYCLE,
+    SPECTRUM,
+    Profile,
+    Profiles,
+    led_setting,
+)
 
 CSS = b"""
 window {background: #0c1017; color: #f3f6fc; font: 15px Lato, sans-serif;}
@@ -76,13 +85,14 @@ def spectrum():
 class Panel(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Glow Deck")
+        self.platform = platforms.current()
         self.pool = ThreadPoolExecutor(max_workers=1)
-        self.screen = hardware.Screen()
+        self.screen = Screen()
         self.power = SleepGuard(self.pool, self.screen, self.resume)
         self.retries = 0
         self.tray = None
         self.streaming = self.busy = self.applying = False
-        self.monitor = dashboard.Monitor()
+        self.monitor = self.platform.sensors()
         self.sample = self.monitor.sample()
         self.profiles = Profiles()
         self.loading = True
@@ -139,7 +149,11 @@ class Panel(Gtk.ApplicationWindow):
             btn = Gtk.Button(tooltip_text=color, valign=Gtk.Align.CENTER)
             css = Gtk.CssProvider()
             btn.add_css_class("sw" + color[1:])
-            css.load_from_data(f".sw{color[1:]} {{background: {color}; min-width: 31px; min-height: 31px; padding: 0; border-radius: 50%;}} .sw{color[1:]}:hover {{outline: 2px solid white;}}".encode())
+            name = ".sw" + color[1:]
+            css.load_from_data(
+                f"{name} {{background: {color}; min-width: 31px; min-height: 31px;"
+                " padding: 0; border-radius: 50%;}"
+                f" {name}:hover {{outline: 2px solid white;}}".encode())
             Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
             btn.connect("clicked", lambda _, c=color: self.choose(c))
             swatches.append(btn)
@@ -438,7 +452,7 @@ class Panel(Gtk.ApplicationWindow):
 
     def restore_rgb(self, setting, attempts):
         if not self.power.sleeping and self.power.rgb == setting and not self.applying:
-            future = self.pool.submit(hardware.apply_rgb, *setting)
+            future = self.pool.submit(lighting.apply_rgb, *setting)
             future.add_done_callback(lambda f: GLib.idle_add(self.restored, f, setting, attempts))
         return False
 
@@ -449,11 +463,10 @@ class Panel(Gtk.ApplicationWindow):
             self.rgb_note.set_text(str(future.exception()))
 
     def status(self):
-        for prefix, note in (("Turing", self.usb_note), ("MSI Mystic", self.rgb_note)):
+        for kind, note in ((DISPLAY, self.usb_note), (LIGHTING, self.rgb_note)):
             try:
-                path = hardware.node(prefix)
-                note.set_text(f"Gotowe  ·  {path}" if os.access(path, os.R_OK | os.W_OK)
-                              else "Brak dostępu · ./glow_deck.py devices")
+                path, accessible = self.platform.probe(kind)
+                note.set_text(f"Gotowe  ·  {path}" if accessible else self.platform.access_hint)
             except OSError as error:
                 note.set_text(str(error))
 
@@ -464,7 +477,7 @@ class Panel(Gtk.ApplicationWindow):
             return
         if self.power.rgb and self.power.rgb[1] == SPECTRUM:
             self.power.rgb = (*self.power.rgb[:2], seconds)
-            hardware.spectrum.set_duration(seconds)
+            lighting.spectrum.set_duration(seconds)
         self.mark_changes()
 
     def select_mode(self, btn, mode):
@@ -503,13 +516,13 @@ class Panel(Gtk.ApplicationWindow):
         self.pick(gesture, x+dx, y+dy)
 
     def submit_rgb(self, button):
-        rgb, mode = lighting(self.color, round(self.level.get_value()), self.mode)
+        rgb, mode = led_setting(self.color, round(self.level.get_value()), self.mode)
         self.rgb_note.set_text("Wysyłanie ustawień…")
         self.applying = True
         self.mark_changes()
         button.set_sensitive(False)
         self.power.rgb = (rgb, mode, round(self.cycle.get_value()))
-        future = self.pool.submit(hardware.apply_rgb, *self.power.rgb)
+        future = self.pool.submit(lighting.apply_rgb, *self.power.rgb)
         future.add_done_callback(lambda f: GLib.idle_add(self.rgb_result, f))
 
     def rgb_result(self, future):
@@ -519,7 +532,7 @@ class Panel(Gtk.ApplicationWindow):
             self.rgb_note.set_text(str(future.exception()))
         else:
             count = future.result()
-            self.rgb_note.set_text(f"MSI ustawione · RAM × {count}" if count else "MSI ustawione · brak zgodnego RAM")
+            self.rgb_note.set_text("MSI ustawione · " + (f"RAM × {count}" if count else "brak zgodnego RAM"))
 
     def toggle_screen(self, button):
         if self.streaming:
@@ -539,7 +552,8 @@ class Panel(Gtk.ApplicationWindow):
     def transmit(self):
         if self.streaming and not self.busy and not self.power.sleeping:
             self.busy = True
-            future = self.pool.submit(self.screen.display, dashboard.native_frame(self.image, self.reverse.get_active()), round(self.lcd.get_value()))
+            native = dashboard.native_frame(self.image, self.reverse.get_active())
+            future = self.pool.submit(self.screen.display, native, round(self.lcd.get_value()))
             future.add_done_callback(lambda f: GLib.idle_add(self.sent, f))
 
     def sent(self, future):
@@ -552,8 +566,7 @@ class Panel(Gtk.ApplicationWindow):
             self.pool.submit(self.screen.close)
             self.usb_note.set_text("Ponowne łączenie…")
         elif error:
-            self.stop("Brak dostępu · ./glow_deck.py devices" if isinstance(error, PermissionError)
-                      else str(error))
+            self.stop(self.platform.access_hint if isinstance(error, PermissionError) else str(error))
         else:
             self.retries = 0
             self.usb_note.set_text("Przesyłanie aktywne")
@@ -567,7 +580,7 @@ class Panel(Gtk.ApplicationWindow):
             if hasattr(self, "image"):
                 return
             profile = self.profiles.current
-        accent = profile.display_color(hardware.spectrum.accent)
+        accent = profile.display_color(lighting.spectrum.accent)
         self.sync_note.set_markup(f'<span foreground="{accent}">●</span>  {accent}')
         self.image = dashboard.frame(self.sample, accent, profile.layout, header=profile.header)
         picture(self.preview, self.image.resize((330, 220), Image.Resampling.LANCZOS))
@@ -590,7 +603,7 @@ class Panel(Gtk.ApplicationWindow):
         GLib.source_remove(self.timer)
         self.streaming = False
         self.pool.submit(self.screen.close)
-        self.pool.submit(hardware.spectrum.stop)
+        self.pool.submit(lighting.spectrum.stop)
         self.pool.shutdown(wait=False)
 
 
@@ -600,7 +613,7 @@ def activate(app, autostart=False):
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, 700)
         window = Panel(app)
-        window.tray = Tray(window)
+        window.tray = window.platform.tray(window)
         if autostart:
             GLib.timeout_add_seconds(5, window.tray.fallback)
             window.apply.emit("clicked")
@@ -614,12 +627,6 @@ def activate(app, autostart=False):
 def main(autostart=False):
     if autostart and "gamescope" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":"):
         return 0
-    if os.geteuid() == 0:
-        sys.exit("Uruchom Glow Deck bez sudo.")
     app = Gtk.Application(application_id="pl.glowdeck.Panel")
     app.connect("activate", activate, autostart)
     return app.run([])
-
-
-if __name__ == "__main__":
-    sys.exit(main(autostart=sys.argv[1:] == ["--autostart"]))

@@ -1,10 +1,12 @@
-"""Shared KDE and Gamescope settings. Profile names are never used as paths."""
-from dataclasses import asdict, dataclass
+"""Profile wspólne dla panelu i pracy w tle. Nazwy nigdy nie trafiają do ścieżek."""
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from glowdeck import platforms
 
 DEFAULT = "Turkus"
 DEFAULT_HEADER = "GLOW  /  DECK"
@@ -15,7 +17,7 @@ MIN_CYCLE, MAX_CYCLE = 4, 120
 MODES = (0, 1, 2, SPECTRUM)
 
 
-def lighting(color, brightness, mode):
+def led_setting(color, brightness, mode):
     # Automatic color cycling needs a level independent of the LCD accent hue.
     if mode == SPECTRUM:
         if brightness == 0:
@@ -25,7 +27,6 @@ def lighting(color, brightness, mode):
 
 
 LAYOUTS = {"gauges": "Wskaźniki", "bars": "Paski", "clock": "Zegar"}
-FILE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "glow-deck/profiles.json"
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class Profile:
 
     @property
     def rgb(self):
-        return lighting(self.color, self.brightness, self.mode)
+        return led_setting(self.color, self.brightness, self.mode)
 
     @property
     def synced(self):
@@ -66,18 +67,22 @@ class Profile:
         return self.accent or self.color
 
 
+def default_path():
+    return platforms.current().config_dir() / "glow-deck/profiles.json"
+
+
 def valid_name(name):
     return isinstance(name, str) and 1 <= len(name) <= 32 and name.isprintable() and name == name.strip()
 
 
 class Profiles:
-    def __init__(self, path=FILE):
-        self.path = path
+    def __init__(self, path=None):
+        self.path = path = path or default_path()
         self.items = {DEFAULT: Profile()}
         self.active = DEFAULT
         self.error = None
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             custom = {k: Profile(**v) for k, v in data["profiles"].items()}
             if any(not valid_name(k) or k.casefold() == DEFAULT.casefold() for k in custom):
                 raise ValueError("Nieprawidłowa nazwa")
@@ -99,14 +104,16 @@ class Profiles:
             raise ValueError(self.error)
         payload = {"active": active, "profiles": {k: asdict(v) for k, v in items.items() if k != DEFAULT}}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", delete=False) as tmp:
-            try:
+        # Windows cannot replace an open file, so close it before the swap.
+        tmp = tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", encoding="utf-8", delete=False)
+        try:
+            with tmp:
                 json.dump(payload, tmp, ensure_ascii=False, indent=2)
                 tmp.flush()
                 os.fsync(tmp.fileno())
-                os.replace(tmp.name, self.path)
-            finally:
-                Path(tmp.name).unlink(missing_ok=True)
+            os.replace(tmp.name, self.path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
         self.items, self.active = items, active
 
     def save(self, name, profile, *, replace=False):

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glow-deck"
+description = "Panel do sterowania RGB i ekranem USB dla Bazzite i Fedory"
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = [
+    "Pillow>=10.1",
+    "PyGObject>=3.44; sys_platform == 'linux'",
+]
+
+[project.urls]
+Repository = "https://github.com/bart-kochanowicz/glow-deck"
+
+[project.scripts]
+glow-deck = "glowdeck.cli:entry"
+
+[tool.setuptools.dynamic]
+version = {attr = "glowdeck.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"glowdeck.platforms.linux" = ["data/*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/glowdeck/panel.py" = ["E402"]  # gi.require_version musi być przed importem

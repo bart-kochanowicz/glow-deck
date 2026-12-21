@@ -4,7 +4,7 @@ import os
 import subprocess
 from pathlib import Path
 
-RULES = Path(__file__).with_name("72-glow-deck.rules")
+RULES = Path(__file__).parent / "data/72-glow-deck.rules"
 SYSTEM_RULES = Path("/etc/udev/rules.d") / RULES.name
 
 

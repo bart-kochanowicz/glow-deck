@@ -1,21 +1,21 @@
-"""Background lighting and telemetry in the Steam session, without GTK."""
+"""Podświetlenie i pomiary bez okna, używane w sesji Gamescope."""
 import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from gi.repository import GLib
 
-import dashboard
-import hardware
-from profiles import Profiles
-from power import SleepGuard
+from glowdeck import dashboard, lighting, platforms
+from glowdeck.drivers.turing import Screen
+from glowdeck.power import SleepGuard
+from glowdeck.profiles import Profiles
 
 
 class Background:
     def __init__(self):
         self.pool = ThreadPoolExecutor(max_workers=1)
-        self.screen = hardware.Screen()
-        self.monitor = dashboard.Monitor()
+        self.screen = Screen()
+        self.monitor = platforms.current().sensors()
         self.power = SleepGuard(self.pool, self.screen, self.resume)
         profiles = Profiles()
         if profiles.error:
@@ -41,7 +41,7 @@ class Background:
         retry = False
         if apply_rgb:
             try:
-                hardware.apply_rgb(*self.power.rgb)
+                lighting.apply_rgb(*self.power.rgb)
             except OSError as error:
                 print("RGB:", error, flush=True)
                 retry = True
@@ -51,7 +51,8 @@ class Background:
             if now >= self.next_sample:
                 self.sample = self.monitor.sample()
                 self.next_sample = now + 1
-            image = dashboard.frame(self.sample, p.display_color(hardware.spectrum.accent), p.layout, header=p.header)
+            accent = p.display_color(lighting.spectrum.accent)
+            image = dashboard.frame(self.sample, accent, p.layout, header=p.header)
             self.screen.display(dashboard.native_frame(image, p.reverse), p.lcd)
         except OSError as error:
             self.screen.close()
@@ -68,7 +69,7 @@ class Background:
     def close(self):
         self.power.close()
         self.pool.shutdown()
-        hardware.spectrum.stop()
+        lighting.spectrum.stop()
         self.screen.close()
 
 
@@ -81,7 +82,3 @@ def main():
         loop.run()
     finally:
         worker.close()
-
-
-if __name__ == "__main__":
-    main()
