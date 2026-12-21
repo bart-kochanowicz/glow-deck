@@ -29,29 +29,34 @@ from glowdeck.profiles import (
     led_setting,
 )
 
+# Neutral greys, so the only colors on screen are the ones being chosen.
 CSS = b"""
-window {background: #0c1017; color: #f3f6fc; font: 15px Lato, sans-serif;}
-popover contents, listview, row {background: #212d3c; color: #f3f6fc;}
-row:selected, row:hover {background: #32605b;}
+window {background: #161616; color: #f2f2f2; font: 15px Lato, sans-serif;}
+popover contents, listview, row {background: #2e2e2e; color: #f2f2f2;}
+row:selected, row:hover {background: #484848;}
 .error {color: #ff9580;}
-.card {background: #151c26; border: 1px solid #26303d; border-radius: 22px; padding: 20px;}
+.card {background: #1f1f1f; border: 1px solid #323232; border-radius: 22px; padding: 20px;}
 .title {font-size: 27px; font-weight: 900; letter-spacing: -0.8px;}
 .heading {font-size: 21px; font-weight: 800;}
-.muted {color: #a2b1c5; font-size: 14px;}
-.live {color: #66e4c4; font-weight: bold; font-size: 13px;}
-button, entry {background: #212d3c; color: #f3f6fc; border: none; box-shadow: none;
+.muted {color: #b0b0b0; font-size: 14px;}
+.live {color: #d6d6d6; font-weight: bold; font-size: 13px;}
+button, entry {background: #2e2e2e; color: #f2f2f2; border: none; box-shadow: none;
     text-shadow: none; border-radius: 11px; padding: 10px 15px; font-weight: bold;}
-button:hover {background: #304157;}
-button:checked {background: #22413f; color: #78f3d4; box-shadow: inset 0 0 0 1px #439b88;}
-button.primary {background: #69edcc; color: #09241f; padding: 13px; font-size: 16px;}
-button.primary:hover {background: #90ffdf;}
+button:hover {background: #3d3d3d;}
+button:checked {background: #4a4a4a; color: #ffffff; box-shadow: inset 0 0 0 1px #a0a0a0;}
+button.primary {background: #e6e6e6; color: #1a1a1a; padding: 13px; font-size: 16px;}
+button.primary:hover {background: #ffffff;}
 button:disabled {opacity: 0.6;}
 entry {font-family: monospace; padding: 5px 12px;}
+entry:focus-within, button:focus-visible {outline: 2px solid #c8c8c8; outline-offset: -2px;}
+entry selection {background: #6a6a6a; color: #ffffff;}
+check {background: #2e2e2e; color: #1a1a1a; border: 1px solid #8a8a8a; box-shadow: none;}
+check:checked {background: #e6e6e6; border-color: #e6e6e6;}
 scale {padding: 8px 4px;}
-scale trough {background: #354256; min-height: 7px; border: none;}
-scale highlight {background: #65e9c9;}
+scale trough {background: #444444; min-height: 7px; border: none;}
+scale highlight {background: #c8c8c8;}
 scale slider {background: white; border: none; min-height: 20px; min-width: 20px;}
-.preview {border: 5px solid #060a10; border-radius: 17px;}
+.preview {border: 5px solid #0c0c0c; border-radius: 17px;}
 """
 
 
@@ -109,10 +114,10 @@ class Panel(Gtk.ApplicationWindow):
         header = box()
         root.append(header)
         logo = Gtk.Picture()
-        mark = Image.new("RGB", (38, 38), "#0c1017")
+        mark = Image.new("RGB", (38, 38), "#161616")
         draw = ImageDraw.Draw(mark)
         for x, h in ((4, 14), (13, 30), (22, 22), (31, 10)):
-            draw.rounded_rectangle((x, 19-h//2, x+5, 19+h//2), 3, "#69edcc")
+            draw.rounded_rectangle((x, 19-h//2, x+5, 19+h//2), 3, "#e6e6e6")
         picture(logo, mark)
         header.append(logo)
         title = label("Glow Deck", "title")
