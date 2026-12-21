@@ -116,3 +116,7 @@ PYTHONPATH=src python3 -m unittest discover -t . -s tests
 xvfb-run -a python3 tests/linux/check_panel.py
 ruff check .
 ```
+
+## Licencja
+
+[MIT](LICENSE). SignalRGB ma własną licencję wydawcy.

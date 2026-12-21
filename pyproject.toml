@@ -7,6 +7,8 @@ name = "glow-deck"
 description = "Panel do sterowania RGB i ekranem USB dla Bazzite i Fedory"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dynamic = ["version"]
 dependencies = [
     "Pillow>=10.1",
