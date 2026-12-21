@@ -100,13 +100,14 @@ class ProfileTests(unittest.TestCase):
     def test_dense_preview_matches_lcd_layout(self):
         sample = (34, 46, 62, 49, 8, 32)
         for layout in LAYOUTS:
-            lcd = dashboard.frame(sample, "#dcbb55", layout)
-            dense = dashboard.frame(sample, "#dcbb55", layout, scale=2)
-            self.assertEqual(dense.size, (960, 640))
-            # Blur both, so only a moved or missing element makes a difference.
+            self.assertEqual(dashboard.frame(sample, "#dcbb55", layout, scale=2).size, (960, 640))
+            # Glyph shapes depend on the system font, so compare the graphics only.
+            with patch.object(dashboard.Canvas, "text"):
+                lcd = dashboard.frame(sample, "#dcbb55", layout)
+                dense = dashboard.frame(sample, "#dcbb55", layout, scale=2)
             small = [image.resize((48, 32), Image.Resampling.BOX) for image in (lcd, dense)]
             worst = max(high for _, high in ImageChops.difference(*small).getextrema())
-            self.assertLess(worst, 40)
+            self.assertLess(worst, 20, layout)
 
     def test_layouts_render_different_images(self):
         images = [dashboard.frame((100, 100, None, None, 4, 8), "#dcbb55", k) for k in LAYOUTS]
