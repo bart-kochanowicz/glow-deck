@@ -1,0 +1,57 @@
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock, patch
+
+from gi.repository import GLib
+
+import hardware
+import power
+import tray
+
+
+class SessionTests(unittest.TestCase):
+    def test_suspend_resume_once_per_transition(self):
+        bus = Mock()
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        files = Mock()
+        files.get.side_effect = [writer, os.dup(writer)]
+        bus.call_with_unix_fd_list_sync.return_value = (GLib.Variant("(h)", (0,)), files)
+        screen, resume = Mock(), Mock()
+        with patch("power.Gio.bus_get_sync", return_value=bus), \
+                patch("hardware.apply_rgb") as apply, ThreadPoolExecutor(1) as pool:
+            guard = power.SleepGuard(pool, screen, resume)
+            guard.rgb = ((0, 191, 153), 1)
+            for _ in range(2):
+                guard.prepare(True)
+            pool.submit(lambda: None).result()
+            screen.power_off.assert_called_once()
+            apply.assert_called_once_with((0, 0, 0), 0)
+            with self.assertRaises(OSError):
+                os.fstat(writer)
+            guard.prepare(False)
+            guard.prepare(False)
+            resume.assert_called_once()
+            self.assertEqual(guard.rgb, ((0, 191, 153), 1))
+            self.assertEqual(files.get.call_count, 2)
+            guard.close()
+
+    def test_screen_off_closes_port_even_on_error(self):
+        screen = hardware.Screen()
+        screen.fd = 42
+        with patch("hardware.send", side_effect=OSError) as send, patch("hardware.os.close") as close:
+            with self.assertRaises(OSError):
+                screen.power_off()
+            send.assert_called_once_with(42, bytes(5) + b"\x6c")
+            close.assert_called_once_with(42)
+            self.assertIsNone(screen.fd)
+
+    def test_tray_click_toggles_window(self):
+        item = tray.Tray.__new__(tray.Tray)
+        item.window = Mock()
+        item.window.get_visible.side_effect = [False, True]
+        for _ in range(2):
+            item.action(None, None, None, None, "Activate", None, Mock())
+        item.window.present.assert_called_once()
+        item.window.hide.assert_called_once()

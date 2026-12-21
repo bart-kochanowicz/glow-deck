@@ -1,0 +1,6 @@
+# MSI MAG B650 Tomahawk WiFi, Mystic Light
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d75", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1462", ATTR{idProduct}=="7d75", TAG+="uaccess"
+
+# Turing / Turzx 3.5" USB LCD, CDC ACM
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5722", ATTRS{serial}=="USB35INCHIPSV2", TAG+="uaccess"
