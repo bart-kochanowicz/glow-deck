@@ -13,9 +13,9 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
-from PIL import Image, ImageDraw
+from PIL import Image
 
-from glowdeck import dashboard, lighting, platforms
+from glowdeck import dashboard, lighting, logo, platforms
 from glowdeck.drivers.turing import Screen
 from glowdeck.platforms.base import DISPLAY, LIGHTING
 from glowdeck.power import SleepGuard
@@ -76,12 +76,6 @@ def label(text, style=""):
     return widget
 
 
-def picture(widget, image):
-    data = GLib.Bytes.new(image.tobytes())
-    widget.set_paintable(Gdk.MemoryTexture.new(*image.size, Gdk.MemoryFormat.R8G8B8,
-                                               data, image.width * 3))
-
-
 def point(x, y):
     return Graphene.Point().init(x, y)
 
@@ -115,6 +109,39 @@ def disc(snapshot, center, radius, color):
     snapshot.push_rounded_clip(rounded(area, radius))
     snapshot.append_color(rgba(color), area)
     snapshot.pop()
+
+
+class Logo(Gtk.Widget):
+    def do_snapshot(self, snapshot):
+        for x, height in logo.BARS:
+            bar = rect(x, 19 - height / 2, logo.BAR_WIDTH, height)
+            snapshot.push_rounded_clip(rounded(bar, logo.BAR_WIDTH / 2))
+            snapshot.append_color(rgba(logo.COLOR), bar)
+            snapshot.pop()
+
+
+class LcdPreview(Gtk.Widget):
+    """LCD image rendered for the pixel density of the monitor."""
+    WIDTH, HEIGHT = 330, 220
+    texture = None
+
+    def density(self):
+        surface = self.get_native().get_surface()
+        # Fractional scale needs GTK 4.12. Older versions round it up.
+        return surface.get_scale() if hasattr(surface, "get_scale") else self.get_scale_factor()
+
+    def render(self, *args, **kwargs):
+        density = self.density()
+        size = round(self.WIDTH * density), round(self.HEIGHT * density)
+        image = dashboard.frame(*args, **kwargs, scale=math.ceil(size[0] / dashboard.WIDTH))
+        image = image.resize(size, Image.Resampling.LANCZOS)
+        self.texture = Gdk.MemoryTexture.new(*size, Gdk.MemoryFormat.R8G8B8,
+                                             GLib.Bytes.new(image.tobytes()), size[0] * 3)
+        self.queue_draw()
+
+    def do_snapshot(self, snapshot):
+        if self.texture:
+            snapshot.append_texture(self.texture, rect(0, 0, self.get_width(), self.get_height()))
 
 
 class ColorSample(Gtk.Widget):
@@ -246,13 +273,9 @@ class Panel(Gtk.ApplicationWindow):
         self.set_child(scroll)
         header = box()
         root.append(header)
-        logo = Gtk.Picture()
-        mark = Image.new("RGB", (38, 38), "#161616")
-        draw = ImageDraw.Draw(mark)
-        for x, h in ((4, 14), (13, 30), (22, 22), (31, 10)):
-            draw.rounded_rectangle((x, 19-h//2, x+5, 19+h//2), 3, "#e6e6e6")
-        picture(logo, mark)
-        header.append(logo)
+        mark = Logo(valign=Gtk.Align.CENTER)
+        mark.set_size_request(38, 38)
+        header.append(mark)
         title = label("Glow Deck", "title")
         title.set_hexpand(True)
         header.append(title)
@@ -351,7 +374,9 @@ class Panel(Gtk.ApplicationWindow):
         self.apply.connect("clicked", self.submit_rgb)
         left.append(self.apply)
 
-        self.preview = Gtk.Picture()
+        self.preview = LcdPreview()
+        # The CSS border takes 5 px on each side of the requested size.
+        self.preview.set_size_request(LcdPreview.WIDTH + 10, LcdPreview.HEIGHT + 10)
         self.preview.set_halign(Gtk.Align.CENTER)
         self.preview.add_css_class("preview")
         self.preview.set_overflow(Gtk.Overflow.HIDDEN)
@@ -415,6 +440,7 @@ class Panel(Gtk.ApplicationWindow):
         self.next_sample = time.monotonic() + 1
         self.timer = GLib.timeout_add(200, self.tick)
         self.connect("close-request", self.on_close)
+        self.preview.connect("map", lambda *_: self.refresh())
 
     def profile_bar(self):
         bar = box(False, 9)
@@ -714,8 +740,10 @@ class Panel(Gtk.ApplicationWindow):
             profile = self.profiles.current
         accent = profile.display_color(lighting.spectrum.accent)
         self.sync_note.set_markup(f'<span foreground="{accent}">●</span>  {accent}')
-        self.image = dashboard.frame(self.sample, accent, profile.layout, header=profile.header)
-        picture(self.preview, self.image.resize((330, 220), Image.Resampling.LANCZOS))
+        content = self.sample, accent, profile.layout, profile.header
+        self.image = dashboard.frame(*content)
+        if self.preview.get_mapped():
+            self.preview.render(*content)
 
     def tick(self):
         now = time.monotonic()

@@ -40,6 +40,15 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(files.get.call_count, 2)
             guard.close()
 
+    def test_tray_icon_is_argb(self):
+        icons = tray.pixmaps().unpack()
+        self.assertEqual([icon[0] for icon in icons], list(tray.SIZES))
+        width, height, data = icons[-1]
+        self.assertEqual(len(data), 4 * width * height)
+        self.assertEqual(bytes(data[:4])[0], 0)  # transparent corner
+        edge = 4 * (width * (height // 2) + 3)
+        self.assertEqual(bytes(data[edge:edge + 4]), bytes.fromhex("ff2a2a2a"))
+
     def test_tray_click_toggles_window(self):
         item = tray.Tray.__new__(tray.Tray)
         item.window = Mock()

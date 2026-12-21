@@ -130,13 +130,17 @@ class LocalTests(unittest.TestCase):
         old.parent.mkdir(parents=True)
         old.write_text("old")
         entry = self.root / "config/autostart/glow-deck.desktop"
+        menu = self.root / "applications/pl.glowdeck.Panel.desktop"
         with contextlib.redirect_stdout(io.StringIO()), \
-                patch.multiple(commands, ROOT=root, AUTOSTART=entry, CONFIG=self.root / "config"), \
+                patch.multiple(commands, ROOT=root, CURRENT=root / "current", DESKTOP=menu,
+                               AUTOSTART=entry, CONFIG=self.root / "config"), \
                 patch("subprocess.run"):
             commands.autostart(True)
             commands.autostart(True)
             self.assertFalse(old.exists())
             self.assertIn(f'"{root}/autostart/run.py" run --autostart', entry.read_text())
+            self.assertIn(f"Icon={root}/autostart/icon.svg", menu.read_text())
+            self.assertIn("<svg", (old.parent / "icon.svg").read_text())
             for name in ("72-glow-deck.rules", "launch.sh"):
                 self.assertTrue((old.parent / "glowdeck/platforms/linux/data" / name).is_file())
             result = REAL_RUN([sys.executable, old.parent / "run.py", "--version"], cwd="/",
@@ -144,4 +148,5 @@ class LocalTests(unittest.TestCase):
             self.assertEqual(result.stdout.strip(), glowdeck.__version__, result.stderr)
             commands.autostart(False)
         self.assertFalse(entry.exists())
+        self.assertFalse(menu.exists())
         self.assertFalse(old.parent.exists())

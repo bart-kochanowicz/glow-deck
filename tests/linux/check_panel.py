@@ -46,6 +46,9 @@ def check(rgb):
     panel.activate(app)
     win = app.get_windows()[0]
     shot("start")
+    preview = win.preview
+    assert (preview.get_width(), preview.get_height()) == (preview.WIDTH, preview.HEIGHT)
+    assert preview.texture.get_width() == round(preview.WIDTH * preview.density())
     cx, cy, radius = win.wheel.geometry()
     for x, y, color in ((0, -radius, "#FF0000"), (0, radius, "#00FFFF"), (0, 0, "#FFFFFF"),
                         (0, -5 * radius, "#FF0000"), (0, -radius / 2, "#FF8080")):

@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from glowdeck.profiles import DEFAULT_HEADER
 
+WIDTH, HEIGHT = 480, 320
 # Multiples of 8 stay neutral after conversion to RGB565.
 BACKGROUND, CARD, TRACK = "#101010", "#202020", "#383838"
 
@@ -30,14 +31,38 @@ def fit_header(text, width):
     return text + "…", 13
 
 
-def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
+class Canvas:
+    """Draw in LCD coordinates, optionally on a denser image for the panel preview."""
+    def __init__(self, scale):
+        self.scale = scale
+        self.image = Image.new("RGB", (WIDTH * scale, HEIGHT * scale), BACKGROUND)
+        self.draw = ImageDraw.Draw(self.image)
+
+    def box(self, box):
+        # Pillow includes the last pixel, so scale the edge behind it.
+        left, top, right, bottom = box
+        s = self.scale
+        return left * s, top * s, (right + 1) * s - 1, (bottom + 1) * s - 1
+
+    def rounded_rectangle(self, box, radius, fill):
+        self.draw.rounded_rectangle(self.box(box), radius * self.scale, fill)
+
+    def arc(self, box, start, end, fill, width):
+        self.draw.arc(self.box(box), start, end, fill, width * self.scale)
+
+    def text(self, position, text, size, fill, anchor):
+        x, y = position
+        self.draw.text((x * self.scale, y * self.scale), text, font=font(size * self.scale),
+                       fill=fill, anchor=anchor)
+
+
+def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER, scale=1):
     cpu, tc, gpu, tg, used, total = sample
-    image = Image.new("RGB", (480, 320), BACKGROUND)
-    draw = ImageDraw.Draw(image)
+    draw = Canvas(scale)
     white, muted = "#f8f8f8", "#a8a8a8"
 
     def label(x, y, text, size, color=white, anchor="lm"):
-        draw.text((x, y), text, font=font(size), fill=color, anchor=anchor)
+        draw.text((x, y), text, size, color, anchor)
 
     now = datetime.now()
     if header.strip():
@@ -51,7 +76,7 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
             label(x, 232, name, 17, muted, "mm")
             suffix = "%" if name == "RAM" else "°C"
             label(x, 271, f"{value}{suffix}" if value is not None else "—", 32, anchor="mm")
-        return image
+        return draw.image
 
     label(458, 31, now.strftime("%H:%M"), 25, anchor="rm")
     if layout == "bars":
@@ -66,7 +91,7 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
             draw.rounded_rectangle((22, y+35, 458, y+55), 9, TRACK)
             if value and value > 0:
                 draw.rounded_rectangle((22, y+35, 22+round(4.36*value), y+55), 9, accent)
-        return image
+        return draw.image
 
     for name, value, temp, x in (("CPU", cpu, tc, 14), ("GPU", gpu, tg, 246)):
         draw.rounded_rectangle((x, 62, x+220, 218), 20, CARD)
@@ -83,7 +108,7 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER):
         x = 22 + i * 10
         draw.rounded_rectangle((x, 271, x+6, 300), 2,
                                accent if i < round(44 * used / total) else TRACK)
-    return image
+    return draw.image
 
 
 def native_frame(image, reverse=False):

@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import glowdeck
+from glowdeck import logo
 from glowdeck.platforms.linux import devices, signalrgb_repo
 
 PACKAGE = Path(glowdeck.__file__).resolve().parent
@@ -15,13 +16,24 @@ LAUNCHER = Path(__file__).parent / "data/launch.sh"
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 ROOT = DATA / "glow-deck"
 CURRENT = ROOT / "current"
-DESKTOP = DATA / "applications/glow-deck.desktop"
+# Named after the application ID, so Wayland panels find the window icon.
+DESKTOP = DATA / "applications/pl.glowdeck.Panel.desktop"
+LEGACY_DESKTOP = DATA / "applications/glow-deck.desktop"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 AUTOSTART = CONFIG / "autostart/glow-deck.desktop"
 RUNNER = "run.py"
+ICON = "icon.svg"
 # Flat copies made before the code became a package.
 LEGACY_FILES = ("panel.py", "hardware.py", "memory_rgb.py", "devices.py", "dashboard.py",
                 "tray.py", "power.py", "gamescope.py", "profiles.py")
+
+
+def managed(entry):
+    return entry.is_file() and "X-GlowDeck-Managed=true" in entry.read_text().splitlines()
+
+
+def installed():
+    return (CURRENT / "version").is_file()
 
 
 def copy_app(target):
@@ -30,10 +42,11 @@ def copy_app(target):
     shutil.copytree(PACKAGE, target / PACKAGE.name, ignore=shutil.ignore_patterns("__pycache__"))
     (target / RUNNER).write_text(
         "import sys\n\nfrom glowdeck.cli import entry\n\nsys.exit(entry())\n")
+    (target / ICON).write_text(logo.svg())
 
 
 def remove_app(target):
-    for name in (RUNNER, *LEGACY_FILES):
+    for name in (RUNNER, ICON, *LEGACY_FILES):
         (target / name).unlink(missing_ok=True)
     for name in (PACKAGE.name, "__pycache__"):
         shutil.rmtree(target / name, ignore_errors=True)
@@ -76,16 +89,17 @@ def check_libraries(stage):
         print("Brak angielskiego modelu OCR. Sprawdź pakiet tesseract-langpack-eng.")
 
 
-def desktop_entry():
+def desktop_entry(target):
     return f"""[Desktop Entry]
 Type=Application
 Name=Glow Deck
 Comment=Sterowanie oświetleniem RGB i ekranami USB
-Exec=/usr/bin/python3 "{CURRENT}/{RUNNER}" run
-Icon={CURRENT}/usr/share/pixmaps/signalrgb.png
+Exec=/usr/bin/python3 "{target}/{RUNNER}" run
+Icon={target}/{ICON}
 Categories=Settings;HardwareSettings;
 StartupWMClass=pl.glowdeck.Panel
 Terminal=false
+X-GlowDeck-Managed=true
 """
 
 
@@ -100,7 +114,7 @@ def install(with_devices=False):
     missing = [tool for tool in tools if not shutil.which(tool)]
     if missing:
         raise RuntimeError("Brakujące narzędzia — " + ", ".join(missing))
-    if (CURRENT.exists() or DESKTOP.exists()) and not (CURRENT / "version").is_file():
+    if (CURRENT.exists() and not installed()) or (DESKTOP.exists() and not managed(DESKTOP)):
         raise RuntimeError("Istnieje już katalog lub skrót spoza instalacji Glow Deck")
     ROOT.mkdir(parents=True, exist_ok=True)
     DESKTOP.parent.mkdir(parents=True, exist_ok=True)
@@ -115,12 +129,13 @@ def install(with_devices=False):
         check_libraries(stage)
         (stage / "version").write_text(version + "\n")
         shortcut = work / DESKTOP.name
-        shortcut.write_text(desktop_entry())
+        shortcut.write_text(desktop_entry(CURRENT))
         if shutil.which("desktop-file-validate"):
             subprocess.run(["desktop-file-validate", shortcut], check=True)
 
         activate(stage, shortcut)
-    if AUTOSTART.is_file() and "X-GlowDeck-Managed=true" in AUTOSTART.read_text().splitlines():
+        LEGACY_DESKTOP.unlink(missing_ok=True)
+    if managed(AUTOSTART):
         autostart(True)
     print(f"Zainstalowano SignalRGB {version}. W menu wybierz Glow Deck.")
     if with_devices:
@@ -145,7 +160,7 @@ def activate(stage, shortcut):
 
 def doctor():
     ready = devices.diagnose()
-    if not (CURRENT / "version").is_file():
+    if not installed():
         print("Brak lokalnej instalacji Glow Deck. Uruchom ./install.sh")
         return 1
     print("SignalRGB", (CURRENT / "version").read_text().strip())
@@ -192,13 +207,15 @@ RestartSec=5
 
 def autostart(enable):
     standalone = ROOT / "autostart"
-    if AUTOSTART.exists() and "X-GlowDeck-Managed=true" not in AUTOSTART.read_text().splitlines():
+    if AUTOSTART.exists() and not managed(AUTOSTART):
         if enable:
             raise RuntimeError(f"Istnieje własny wpis autostartu użytkownika w {AUTOSTART}")
         return
     if not enable:
         AUTOSTART.unlink(missing_ok=True)
         gamescope_startup(False, standalone)
+        if managed(DESKTOP) and not installed():
+            DESKTOP.unlink()
         if standalone.is_dir():
             remove_app(standalone)
             if not any(standalone.iterdir()):
@@ -214,19 +231,24 @@ Type=Application
 Name=Glow Deck
 Comment=Uruchom podświetlenie i ekran USB
 Exec=/usr/bin/python3 "{standalone}/{RUNNER}" run --autostart
-Icon=preferences-desktop-color
+Icon={standalone}/{ICON}
 Terminal=false
 X-GlowDeck-Managed=true
 """)
+    # A full installation has its own menu entry for the same application ID.
+    if not installed() and (managed(DESKTOP) or not DESKTOP.exists()):
+        DESKTOP.parent.mkdir(parents=True, exist_ok=True)
+        DESKTOP.write_text(desktop_entry(standalone))
     gamescope_startup(True, standalone)
     print(f"Włączono autostart Glow Deck — {AUTOSTART}")
 
 
 def uninstall():
     autostart(False)
-    if (CURRENT / "version").is_file():
+    if installed():
         shutil.rmtree(CURRENT)
-        DESKTOP.unlink(missing_ok=True)
+        for entry in (DESKTOP, LEGACY_DESKTOP):
+            entry.unlink(missing_ok=True)
         if not any(ROOT.iterdir()):
             ROOT.rmdir()
     print("Zachowano ustawienia SignalRGB oraz ewentualne reguły udev.")

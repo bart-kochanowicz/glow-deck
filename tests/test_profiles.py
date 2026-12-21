@@ -97,6 +97,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.store.current, self.example)
         self.assertEqual(Profiles(self.path).current, self.example)
 
+    def test_dense_preview_matches_lcd_layout(self):
+        sample = (34, 46, 62, 49, 8, 32)
+        for layout in LAYOUTS:
+            lcd = dashboard.frame(sample, "#dcbb55", layout)
+            dense = dashboard.frame(sample, "#dcbb55", layout, scale=2)
+            self.assertEqual(dense.size, (960, 640))
+            # Blur both, so only a moved or missing element makes a difference.
+            small = [image.resize((48, 32), Image.Resampling.BOX) for image in (lcd, dense)]
+            worst = max(high for _, high in ImageChops.difference(*small).getextrema())
+            self.assertLess(worst, 40)
+
     def test_layouts_render_different_images(self):
         images = [dashboard.frame((100, 100, None, None, 4, 8), "#dcbb55", k) for k in LAYOUTS]
         for image in images:

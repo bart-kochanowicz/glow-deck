@@ -49,7 +49,7 @@ do SMBus, których `devices` nie zmienia.
 | Polecenie | Działanie |
 | --- | --- |
 | `./glow_deck.py run` | Otwórz panel |
-| `./glow_deck.py autostart` | Dodaj do autostartu KDE i Gamescope lub odśwież kopię |
+| `./glow_deck.py autostart` | Dodaj do menu oraz autostartu KDE i Gamescope lub odśwież kopię |
 | `./glow_deck.py autostart --disable` | Wyłącz autostart |
 | `./glow_deck.py devices` | Zainstaluj reguły udev |
 | `./glow_deck.py doctor` | Sprawdź urządzenia i instalację |

@@ -10,6 +10,7 @@ src/glowdeck/
   background.py   praca bez okna (Gamescope)
   lighting.py     wspólne ustawienie płyty i RAM-u, efekt Tęcza
   power.py        wygaszanie przed snem i przywracanie
+  logo.py         logo okna, zasobnika i paska zadań
   dashboard.py    obraz 480 × 320 z pomiarami
   profiles.py     profile w JSON
   drivers/        protokoły urządzeń, bez wywołań systemowych
