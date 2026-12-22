@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from unittest.mock import patch
 
@@ -155,6 +156,11 @@ def check(rgb):
     answer(Gtk.ResponseType.OK)
     assert win.profiles.active == "Turkus"
     check_effects(win, rgb)
+    animation = panel.lighting.animation
+    animation.thread = threading.Thread(target=animation.cancel.wait)
+    animation.thread.start()
+    win.end_session()
+    assert animation.thread is None
     win.quit_panel()
 
 

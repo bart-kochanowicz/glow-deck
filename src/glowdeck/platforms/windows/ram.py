@@ -137,6 +137,8 @@ def talk(pipe):
 
 
 def serve():
+    # At the end of the session Windows ends the panel first (0x280), so nothing is being sent.
+    kernel32.SetProcessShutdownParameters(0x100, 0)
     # One instance, first of its name, bytes, blocking, local clients only.
     pipe = Pipe(kernel32.CreateNamedPipeW(PIPE, 0x3 | 0x80000, 0x8, 1, 4096, 4096, 0,
                                           ctypes.byref(SecurityAttributes(ACCESS))))
