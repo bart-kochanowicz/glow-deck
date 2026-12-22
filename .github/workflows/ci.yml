@@ -96,6 +96,14 @@ jobs:
           $answer = & "$folder/glow-deck-cli.exe" ram | Out-String
           $answer
           if ($answer -notmatch "MSI MAG B650") { throw "Pomocnik RAM nie odpowiedział" }
+          # Panel nie ma uprawnień administratora, a mimo to ma dosięgnąć pomocnika.
+          $basic = "$env:RUNNER_TEMP\basic.txt"
+          & "$folder/glow-deck-cli.exe" quit
+          runas /trustlevel:0x20000 "cmd /c \`"\`"$folder\glow-deck-cli.exe\`" ram > \`"$basic\`" 2>&1\`""
+          Start-Sleep 20
+          Get-Content $basic
+          $app = Start-Process "$folder/GlowDeck.exe" -PassThru
+          Start-Sleep 10
           Invoke-Setup dist/GlowDeck-Setup.exe
           if (-not $app.WaitForExit(1000)) { throw "Aktualizacja nie zamknęła programu" }
           Get-ItemPropertyValue $key "Glow Deck"

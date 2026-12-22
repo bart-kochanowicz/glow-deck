@@ -306,7 +306,7 @@ def enabled():
 def scheduler(*args):
     folder = ctypes.create_unicode_buffer(260)
     check(kernel32.GetSystemDirectoryW(folder, len(folder)))
-    result = subprocess.run([Path(folder.value) / "schtasks.exe", *args], capture_output=True,
+    result = subprocess.run([native(Path(folder.value) / "schtasks.exe"), *args], capture_output=True,
                             creationflags=CREATE_NO_WINDOW)
     if result.returncode:
         message = result.stderr.decode("oem", "replace").strip()
@@ -318,6 +318,10 @@ def account():
     name = ctypes.create_unicode_buffer(size.value)
     check(ctypes.WinDLL("secur32").GetUserNameExW(2, name, ctypes.byref(size)))  # DOMAIN\user
     return name.value
+
+
+def native(path):
+    return str(path).replace("/", "\\")  # Python from MSYS2 may use slashes
 
 
 def task(program, user):
@@ -343,7 +347,7 @@ def task(program, user):
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>"{escape(str(program))}"</Command>
+      <Command>"{escape(native(program))}"</Command>
       <Arguments>ram-helper</Arguments>
     </Exec>
   </Actions>
@@ -366,7 +370,7 @@ def enable():
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "task.xml")
         path.write_text(task(program, account()), encoding="utf-16")
-        scheduler("/Create", "/TN", TASK, "/XML", str(path), "/F")
+        scheduler("/Create", "/TN", TASK, "/XML", native(path), "/F")
     with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, KEY) as key:
         winreg.SetValueEx(key, "RamLighting", 0, winreg.REG_DWORD, 1)
     print("Włączono podświetlenie RAM.")
