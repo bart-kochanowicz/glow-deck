@@ -114,6 +114,10 @@ class Platform(ABC):
     @abstractmethod
     def tray(self, window) -> TrayIcon: ...
 
+    def work_area(self, display) -> tuple[int, int] | None:
+        """Miejsce na okno bez paska zadań, w pikselach GTK. None, gdy pilnuje tego system."""
+        return None
+
     def show_running(self) -> bool:
         """Pokaż okno działającej już kopii, jeśli unique_app jest wyłączone."""
         return False

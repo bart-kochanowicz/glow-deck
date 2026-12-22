@@ -74,6 +74,14 @@ def show_running():
     return bool(user32.PostMessageW(window, SHOW, 0, 0))
 
 
+def work_area(width):
+    """Size of the main screen without the taskbar. Its width in GTK pixels gives the scale."""
+    area = wintypes.RECT()
+    check(user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0))  # SPI_GETWORKAREA
+    scale = user32.GetSystemMetrics(0) / width  # SM_CXSCREEN
+    return int((area.right - area.left) / scale), int((area.bottom - area.top) / scale)
+
+
 def set_taskbar_icon(window):
     textures = [Gdk.Texture.new_from_bytes(GLib.Bytes.new(png(size))) for size in (16, 24, 32, 48, 256)]
     window.connect("realize", lambda win: win.get_surface().set_icon_list(textures))

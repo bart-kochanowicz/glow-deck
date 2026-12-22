@@ -77,7 +77,7 @@ button:checked {background: #4a4a4a; color: #ffffff; box-shadow: inset 0 0 0 1px
 button.primary {background: #e6e6e6; color: #1a1a1a; padding: 13px; font-size: 16px;}
 button.primary:hover {background: #ffffff;}
 button:disabled {opacity: 0.6;}
-entry {font-family: monospace; padding: 5px 12px;}
+entry {font-family: Consolas, monospace; padding: 5px 12px;}
 entry:focus-within, button:focus-visible {outline: 2px solid #c8c8c8; outline-offset: -2px;}
 entry selection {background: #6a6a6a; color: #ffffff;}
 check {background: #2e2e2e; color: #1a1a1a; border: 1px solid #8a8a8a; box-shadow: none;}
@@ -550,6 +550,23 @@ class Panel(Gtk.ApplicationWindow):
         self.timer = GLib.timeout_add(200, self.tick)
         self.connect("close-request", self.on_close)
         self.preview.connect("map", lambda *_: self.refresh())
+        area = self.platform.work_area(self.get_display())
+        if area:
+            self.fit(cards, *area)
+
+    def fit(self, cards, width, height):
+        """Keep the window on a small screen, with scrolling in one direction only."""
+        width, height = width - 32, height - 32  # the system does not open it right in the corner
+
+        def natural(orientation):
+            return self.get_child().measure(orientation, -1).natural
+
+        if natural(Gtk.Orientation.HORIZONTAL) > width:
+            cards.set_orientation(Gtk.Orientation.VERTICAL)
+        title_bar = 56
+        self.set_default_size(
+            width if natural(Gtk.Orientation.HORIZONTAL) > width else -1,
+            height if natural(Gtk.Orientation.VERTICAL) + title_bar > height else -1)
 
     def profile_bar(self):
         bar = box(False, 9)

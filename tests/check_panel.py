@@ -101,6 +101,10 @@ def check(rgb):
     panel.activate(app)
     win = app.get_windows()[0]
     shot("start")
+    area = win.platform.work_area(win.get_display())
+    if area:
+        size = win.get_width(), win.get_height()
+        assert size[0] < area[0] and size[1] < area[1], (size, area)
     preview = win.preview
     assert (preview.get_width(), preview.get_height()) == (preview.WIDTH, preview.HEIGHT)
     assert preview.texture.get_width() == round(preview.WIDTH * preview.density())

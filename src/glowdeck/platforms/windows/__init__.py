@@ -53,6 +53,10 @@ class WindowsPlatform(Platform):
         from glowdeck.platforms.windows.tray import Tray
         return Tray(window)
 
+    def work_area(self, display):
+        from glowdeck.platforms.windows.tray import work_area
+        return work_area(display.get_monitors().get_item(0).get_geometry().width)
+
     def show_running(self):
         from glowdeck.platforms.windows.tray import show_running
         return show_running()
