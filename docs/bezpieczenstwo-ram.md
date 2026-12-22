@@ -64,7 +64,8 @@ RGB, podkręcania i aktualizacji sprzętu.
    `cp /sys/bus/i2c/devices/9-0051/eeprom ram-a2.spd` i tak samo `9-0053`.
    Numer magistrali może być inny. Kopie zawierają numery seryjne.
 2. Sprawdź, czy w BIOS-ie jest włączone **SPD Write Disable**.
-3. Odinstaluj MSI Center lub wyłącz jego usługi.
+3. Odinstaluj MSI Center i uruchom komputer ponownie. Samo wyłączenie usług
+   nie wystarczy, bo aplikacja ma własny autostart.
 4. Uruchom instalator z zaznaczonym polem RAM.
 5. `glow-deck-cli ram` rozpoznaje moduły bez zmiany kolorów. Ma pokazać dwa.
 6. Dopiero wtedy ustaw stały kolor, a na końcu animację.

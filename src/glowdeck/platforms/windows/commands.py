@@ -44,7 +44,7 @@ def doctor():
         except OSError as error:
             print(f"{name} — {error}")
             ready = False
-    for name in devices.rivals():
+    for name in devices.rivals(devices.BUS_RIVALS):
         print(f"{name} jest uruchomiony. Zamknij go przed użyciem Glow Deck.")
         ready = False
     try:

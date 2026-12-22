@@ -39,6 +39,20 @@ class DeviceTests(unittest.TestCase):
                 self.assertRaisesRegex(OSError, "MSI Mystic Light, OpenRGB"):
             io.SerialPort("COM250")
 
+    def test_msi_center_without_its_services(self):
+        with patch.object(devices, "processes", return_value=["DCv2.exe"]), \
+                patch.object(devices, "lighting_path", return_value="HID"), \
+                patch.object(devices, "display_port", return_value="COM7"), \
+                patch.object(lhm, "read", side_effect=OSError), \
+                patch.object(commands.ram, "report", return_value=True), \
+                patch("builtins.print") as output:
+            with self.assertRaisesRegex(OSError, "MSI Center"):
+                devices.require_free(devices.BUS_RIVALS)
+            self.assertEqual(commands.doctor(), 1)
+            self.assertTrue(any("MSI Center" in call.args[0] for call in output.call_args_list))
+            devices.processes.return_value = ["explorer.exe"]
+            self.assertEqual(commands.doctor(), 0)
+
     def test_missing_port(self):
         with self.assertRaises(FileNotFoundError):
             io.SerialPort("COM250")
