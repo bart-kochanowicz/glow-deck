@@ -97,11 +97,17 @@ jobs:
           $answer
           if ($answer -notmatch "MSI MAG B650") { throw "Pomocnik RAM nie odpowiedział" }
           # Panel nie ma uprawnień administratora, a mimo to ma dosięgnąć pomocnika.
-          $basic = "$env:RUNNER_TEMP\basic.txt"
           & "$folder/glow-deck-cli.exe" quit
-          runas /trustlevel:0x20000 "cmd /c \`"\`"$folder\glow-deck-cli.exe\`" ram > \`"$basic\`" 2>&1\`""
+          $test = "$env:PUBLIC\ram-test"
+          Set-Content "$test.cmd" @"
+          whoami /groups > "$test.txt"
+          "$env:ProgramFiles\Glow Deck\glow-deck-cli.exe" ram >> "$test.txt" 2>&1
+          "@
+          runas /trustlevel:0x20000 "$test.cmd"
           Start-Sleep 20
-          Get-Content $basic
+          $answer = Get-Content "$test.txt" -Raw
+          $answer
+          if ($answer -notmatch "MSI MAG B650") { throw "Pomocnik RAM nie odpowiedział bez uprawnień" }
           $app = Start-Process "$folder/GlowDeck.exe" -PassThru
           Start-Sleep 10
           Invoke-Setup dist/GlowDeck-Setup.exe

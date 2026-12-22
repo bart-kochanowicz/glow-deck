@@ -4,6 +4,9 @@ import io
 import threading
 from ctypes import wintypes
 
+import gi
+
+gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib
 
 from glowdeck import logo
