@@ -90,8 +90,11 @@ i dwoma modułami LD5BU016G-6000LA w gniazdach A2 i B2:
 - Po ponownym uruchomieniu panelu i po restarcie komputera tęcza działa po ponownym
   włączeniu. Po około 20 sekundach uśpienia S3 wróciła sama.
 
-Podczas prób nie działały MSI Center, LibreHardwareMonitor ani AMD Adrenalin.
+Podczas tych prób nie działały MSI Center, LibreHardwareMonitor ani AMD Adrenalin.
+Potem tęcza działała płynnie i bez błędów przez 5 minut razem z Adrenalin oraz
+LibreHardwareMonitor 0.9.6 z wyłączonym odczytem RAM. Adrenalin nie korzystał wtedy
+z bibliotek Ryzen Master, a zadanie `AMDRyzenMasterSDKTask` było wyłączone.
 
-Nie sprawdziliśmy jeszcze: pracy razem z LibreHardwareMonitor i Adrenalin, gier,
-dłuższej animacji i dłuższego uśpienia, autostartu z podświetleniem RAM oraz
-zamknięcia Windows przy włączonej animacji.
+Nie sprawdziliśmy jeszcze: podkręcania w Adrenalin, gier, dłuższej animacji
+i dłuższego uśpienia, autostartu z podświetleniem RAM oraz zamknięcia Windows
+przy włączonej animacji.
