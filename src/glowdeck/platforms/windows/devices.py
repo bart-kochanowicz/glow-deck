@@ -15,7 +15,7 @@ BOARD_KEY = r"HARDWARE\DESCRIPTION\System\BIOS"
 RIVALS = {"signalrgb.exe": "SignalRGB", "openrgb.exe": "OpenRGB", "ledkeeper2.exe": "MSI Mystic Light"}
 # These may also use the memory bus, without the shared lock.
 BUS_RIVALS = {**RIVALS, "msi_central_service.exe": "MSI Center", "msi.centralserver.exe": "MSI Center",
-              "mystic_light_service.exe": "MSI Center"}
+              "mystic_light_service.exe": "MSI Center", "dcv2.exe": "MSI Center"}
 
 cfgmgr = ctypes.WinDLL("cfgmgr32")
 
