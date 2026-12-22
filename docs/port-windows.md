@@ -11,16 +11,16 @@ Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 | Panel, profile, edytor sekwencji | GTK 4 z MSYS2 | Wine |
 | Płyta MSI | `HidD_GetFeature`, `HidD_SetFeature` | Wine, prawdziwa płyta |
 | Ekran USB, przesyłanie obrazu | port COM | Wine, prawdziwy ekran |
-| Ekran USB, wykrywanie portu | numer `USB35INCHIPSV2` | tylko dane testowe |
-| CPU i RAM | `GetSystemTimes`, `GlobalMemoryStatusEx` | Wine |
-| Obciążenie i temperatura GPU | PDH, `D3DKMTQueryAdapterInfo` | tylko dane testowe |
-| Temperatura i moc CPU, moc GPU | LibreHardwareMonitor | tylko dane testowe |
+| Ekran USB, wykrywanie portu | numer `USB35INCHIPSV2` | prawdziwy ekran |
+| CPU i RAM | `GetSystemTimes`, `GlobalMemoryStatusEx` | Wine, Windows 11 |
+| Obciążenie i temperatura GPU | PDH, `D3DKMTQueryAdapterInfo` | Windows 11, RX 7900 XTX |
+| Temperatura i moc CPU, moc GPU | LibreHardwareMonitor | Windows 11, wersja 0.9.6 |
 | Efekt Muzyka | WASAPI loopback | Wine |
-| Uśpienie | `PowerRegisterSuspendResumeNotification` | wywołanie zastępcze |
+| Uśpienie | `PowerRegisterSuspendResumeNotification` | Windows 11, powrót po 20 s uśpienia S3 |
 | Zasobnik i jedna kopia aplikacji | `Shell_NotifyIcon` | Wine, bez widoku ikony |
 | Autostart | klucz `Run` użytkownika | Wine |
-| Instalator, aktualizacja i odinstalowanie | Inno Setup | Windows Server |
-| Podświetlenie RAM, [domyślnie wyłączone](bezpieczenstwo-ram.md) | PawnIO | Windows Server, bez prawdziwych modułów |
+| Instalator, aktualizacja i odinstalowanie | Inno Setup | Windows Server; Windows 11 bez odinstalowania |
+| Podświetlenie RAM, [domyślnie wyłączone](bezpieczenstwo-ram.md) | PawnIO | Windows 11, [prawdziwe moduły](bezpieczenstwo-ram.md#co-sprawdziliśmy) |
 
 Wine to nie Windows. Zanim wydamy tę wersję, trzeba przejść listę poniżej
 na prawdziwym systemie.

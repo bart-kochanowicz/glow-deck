@@ -30,11 +30,13 @@ wgrania danych albo gwarancji. Takie przypadki z DDR5 opisano
 
 Nie uruchamiaj jednocześnie OpenRGB. Zabezpieczenia zmniejszają ryzyko, ale nie
 dają pełnej gwarancji. Nie wyłączaj w BIOS-ie opcji **SPD Write Disable**.
+BIOS 1.L0 płyty MSI B650 Tomahawk WiFi jej nie ma, więc nie blokuje zapisu do SPD.
+Tym bardziej pilnuj wtedy, żeby nie działał żaden inny program używający SMBus.
 
 ## Windows
 
 Podświetlenie RAM jest domyślnie wyłączone. Włącza je pole w instalatorze.
-Nie było jeszcze sprawdzone na komputerze z prawdziwymi modułami.
+Działa na prawdziwych modułach, w zakresie [opisanym niżej](#co-sprawdziliśmy).
 
 Windows nie udostępnia programom SMBus, więc potrzebny jest sterownik jądra.
 Glow Deck używa [PawnIO](https://pawnio.eu), z którego korzystają też
@@ -64,7 +66,8 @@ RGB, podkręcania i aktualizacji sprzętu.
 1. Zapisz kopię SPD obu modułów w Linuksie:
    `cp /sys/bus/i2c/devices/9-0051/eeprom ram-a2.spd` i tak samo `9-0053`.
    Numer magistrali może być inny. Kopie zawierają numery seryjne.
-2. Sprawdź, czy w BIOS-ie jest włączone **SPD Write Disable**.
+2. Sprawdź, czy w BIOS-ie jest włączone **SPD Write Disable**. BIOS 1.L0 tej płyty
+   nie ma takiej opcji.
 3. Odinstaluj MSI Center i uruchom komputer ponownie. Samo wyłączenie usług
    nie wystarczy, bo aplikacja ma własny autostart.
 4. Uruchom instalator z zaznaczonym polem RAM.
@@ -73,3 +76,22 @@ RGB, podkręcania i aktualizacji sprzętu.
 
 Wyłączenie: `glow-deck-cli ram --disable` jako administrator albo ponowne
 uruchomienie instalatora z odznaczonym polem. PawnIO odinstalujesz w Ustawieniach.
+
+### Co sprawdziliśmy
+
+22 grudnia 2026 w Windows 11, na płycie MSI MAG B650 Tomahawk WiFi z BIOS-em 1.L0
+i dwoma modułami LD5BU016G-6000LA w gniazdach A2 i B2:
+
+- `glow-deck-cli ram` i `doctor` rozpoznają dokładnie dwa moduły.
+- Stały czerwony, zielony i niebieski są poprawne na obu modułach.
+- Tęcza działała płynnie przez 5 minut, bez zacięć systemu i bez błędów w logu.
+  Pomocnik używał średnio 1% procesora.
+- `glow-deck-cli quit` w trakcie animacji kończy panel i pomocnika bez błędu.
+- Po ponownym uruchomieniu panelu i po restarcie komputera tęcza działa po ponownym
+  włączeniu. Po około 20 sekundach uśpienia S3 wróciła sama.
+
+Podczas prób nie działały MSI Center, LibreHardwareMonitor ani AMD Adrenalin.
+
+Nie sprawdziliśmy jeszcze: pracy razem z LibreHardwareMonitor i Adrenalin, gier,
+dłuższej animacji i dłuższego uśpienia, autostartu z podświetleniem RAM oraz
+zamknięcia Windows przy włączonej animacji.
