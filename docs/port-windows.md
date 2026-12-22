@@ -18,22 +18,33 @@ Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 | Uśpienie | `PowerRegisterSuspendResumeNotification` | wywołanie zastępcze |
 | Zasobnik i jedna kopia aplikacji | `Shell_NotifyIcon` | Wine, bez widoku ikony |
 | Autostart | klucz `Run` użytkownika | Wine |
-| Podświetlenie RAM | wymaga sterownika SMBus | brak |
+| Instalator, aktualizacja i odinstalowanie | Inno Setup | Wine |
+| Podświetlenie RAM | [celowo wyłączone](bezpieczenstwo-ram.md) | — |
 
 Wine to nie Windows. Zanim wydamy tę wersję, trzeba przejść listę poniżej
 na prawdziwym systemie.
 
 ## Uruchomienie
 
-Zadanie `windows-app` w CI buduje folder **GlowDeck-windows** do pobrania
-ze strony przebiegu. Uruchom w nim `GlowDeck.exe`. Komunikaty trafiają
-do `%LOCALAPPDATA%\glow-deck\log.txt`, a profile do `%APPDATA%\glow-deck`.
+Zadanie `windows-app` w CI buduje do pobrania ze strony przebiegu:
+
+- **GlowDeck-Setup** — instalator dla bieżącego użytkownika, bez uprawnień
+  administratora i bez sterowników. Dodaje skrót w menu Start i opcjonalny
+  autostart. Uruchomiony ponownie aktualizuje program.
+- **GlowDeck-windows** — folder bez instalacji. Uruchom w nim `GlowDeck.exe`.
+
+Pliki nie mają podpisu cyfrowego, więc SmartScreen może ostrzec przy pierwszym
+uruchomieniu. Odinstalowanie zostawia profile.
+
+Komunikaty trafiają do `%LOCALAPPDATA%\glow-deck\log.txt`, a profile
+do `%APPDATA%\glow-deck`.
 
 | Polecenie | Działanie |
 | --- | --- |
 | `glow-deck-cli doctor` | Sprawdź urządzenia i czujniki |
 | `glow-deck-cli autostart` | Uruchamiaj po zalogowaniu |
 | `glow-deck-cli autostart --disable` | Wyłącz autostart |
+| `glow-deck-cli quit` | Zamknij uruchomiony panel |
 
 Zamknij wcześniej SignalRGB, OpenRGB i MSI Center.
 
@@ -54,6 +65,13 @@ python glow_deck.py run
 pyinstaller packaging/windows/glow-deck.spec
 ```
 
+Instalator `dist/GlowDeck-Setup.exe` tworzy potem
+[Inno Setup](https://jrsoftware.org/isinfo.php) 6.7:
+
+```powershell
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
+```
+
 ## Do sprawdzenia na prawdziwym Windows
 
 1. `glow-deck-cli doctor` wykrywa płytę i ekran. Zapisz wynik.
@@ -68,11 +86,8 @@ pyinstaller packaging/windows/glow-deck.spec
 8. Ikona w zasobniku: kliknięcie, menu i powrót po restarcie Eksploratora.
 9. Ikona na pasku zadań, ostrość okna przy skalowaniu 125% i 150%.
 10. Autostart po ponownym zalogowaniu.
+11. Instalacja, aktualizacja przy działającym programie i odinstalowanie.
 
 ## Dalsze prace
 
-- **RAM.** Dostęp do SMBus wymaga podpisanego sterownika jądra. Najlepszym
-  kandydatem jest PawnIO. Zapis pod zły adres SMBus może uszkodzić moduł,
-  więc trzeba to pisać i testować na docelowym komputerze.
-- **Instalator** z wpisem w menu Start i opcją autostartu.
 - **Podpis cyfrowy.** Bez niego SmartScreen ostrzega przy pierwszym uruchomieniu.

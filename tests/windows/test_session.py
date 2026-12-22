@@ -67,7 +67,11 @@ class TrayTests(unittest.TestCase):
             window.present.assert_called_once_with()
             self.assertTrue(platforms.current().show_running())
             self.assertTrue(spin(lambda: window.present.call_count == 2))
+            with self.assertRaises(OSError):  # this process does not end
+                tray.quit_running(.1)
+            self.assertTrue(spin(lambda: window.quit_panel.called))
         finally:
             icon.close()
         self.assertFalse(icon.thread.is_alive())
+        tray.quit_running()
         self.assertFalse(platforms.current().show_running())

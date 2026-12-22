@@ -10,7 +10,7 @@ from glowdeck import logo
 from glowdeck.platforms.windows.win32 import check, kernel32
 
 CLASS = "GlowDeckTray"
-ICON_MESSAGE, SHOW = 0x8001, 0x8002  # WM_APP + n
+ICON_MESSAGE, SHOW, QUIT = 0x8001, 0x8002, 0x8003  # WM_APP + n
 WM_DESTROY, WM_CLOSE, WM_LBUTTONUP, WM_RBUTTONUP = 0x2, 0x10, 0x202, 0x205
 ADD, DELETE = 0, 2
 TOGGLE_ITEM, QUIT_ITEM = 1, 2
@@ -56,7 +56,10 @@ user32.TrackPopupMenu.argtypes = (wintypes.HMENU, wintypes.UINT, ctypes.c_int, c
                                   wintypes.HWND, ctypes.c_void_p)
 user32.DestroyMenu.argtypes = (wintypes.HMENU,)
 shell32.Shell_NotifyIconW.argtypes = (wintypes.DWORD, ctypes.POINTER(IconData))
+user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
 
 
 def png(size):
@@ -72,6 +75,22 @@ def show_running():
         return False
     user32.AllowSetForegroundWindow(-1)
     return bool(user32.PostMessageW(window, SHOW, 0, 0))
+
+
+def quit_running(seconds=15):
+    """Close a running copy and wait until its files are free."""
+    window = user32.FindWindowW(CLASS, None)
+    if not window:
+        return
+    owner = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+    process = check(kernel32.OpenProcess(0x100000, False, owner.value))  # SYNCHRONIZE
+    try:
+        check(user32.PostMessageW(window, QUIT, 0, 0))
+        if kernel32.WaitForSingleObject(process, int(seconds * 1000)):
+            raise OSError("Program nie zakończył pracy. Zamknij go w Menedżerze zadań.")
+    finally:
+        kernel32.CloseHandle(process)
 
 
 def work_area(width):
@@ -138,6 +157,8 @@ class Tray:
             self.menu()
         elif message == SHOW:
             GLib.idle_add(self.window.present)
+        elif message == QUIT:
+            GLib.idle_add(self.window.quit_panel)
         elif message == WM_DESTROY:
             shell32.Shell_NotifyIconW(DELETE, ctypes.byref(self.data))
             user32.DestroyIcon(self.icon)

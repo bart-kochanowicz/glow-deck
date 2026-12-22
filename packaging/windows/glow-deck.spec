@@ -12,10 +12,13 @@ sizes = (16, 20, 24, 32, 40, 48, 64, 256)
 logo.icon(256).save(icon, sizes=[(size, size) for size in sizes],
                     append_images=[logo.icon(size) for size in sizes[:-1]])
 
+# Licences of GTK and the other libraries from MSYS2.
+licenses = Path(sys.prefix) / "share/licenses"
+
 analysis = Analysis(
     [str(ROOT / "packaging/windows/launcher.py")],
     pathex=[str(ROOT / "src")],
-    datas=[(str(ROOT / "LICENSE"), ".")],
+    datas=[(str(ROOT / "LICENSE"), "."), (str(licenses), "licenses")],
     # Loaded only when used, so the analysis cannot see them.
     hiddenimports=["glowdeck.panel", *[f"glowdeck.platforms.windows.{path.stem}" for path in
                                        (ROOT / "src/glowdeck/platforms/windows").glob("*.py")

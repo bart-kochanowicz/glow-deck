@@ -71,6 +71,36 @@ jobs:
           Get-Content "$env:LOCALAPPDATA/glow-deck/log.txt"
           if ($app.HasExited) { throw "GlowDeck.exe zakończył się z kodem $($app.ExitCode)" }
           Stop-Process $app
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" /Q packaging/windows/installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA/Programs/Glow Deck"
+          $key = "HKCU:/Software/Microsoft/Windows/CurrentVersion/Run"
+          function Invoke-Setup($file, $extra) {
+            $setup = Start-Process $file "/VERYSILENT /SUPPRESSMSGBOXES $extra" -Wait -PassThru
+            if ($setup.ExitCode) { throw "$file zakończył się z kodem $($setup.ExitCode)" }
+          }
+          Invoke-Setup dist/GlowDeck-Setup.exe "/TASKS=autostart"
+          Get-ItemPropertyValue $key "Glow Deck"
+          $app = Start-Process "$folder/GlowDeck.exe" -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { throw "Program nie działa po instalacji" }
+          Invoke-Setup dist/GlowDeck-Setup.exe
+          if (-not $app.WaitForExit(1000)) { throw "Aktualizacja nie zamknęła programu" }
+          Get-ItemPropertyValue $key "Glow Deck"
+          Invoke-Setup "$folder/unins000.exe"
+          Start-Sleep 5
+          if (Test-Path "$folder/GlowDeck.exe") { throw "Pliki zostały po odinstalowaniu" }
+          if ((Get-Item $key).GetValue("Glow Deck")) { throw "Autostart został po odinstalowaniu" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GlowDeck-Setup
+          path: dist/GlowDeck-Setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: GlowDeck-windows

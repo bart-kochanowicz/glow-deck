@@ -34,7 +34,7 @@ class WindowsPlatform(Platform):
 
     @contextmanager
     def memory_devices(self):
-        # SMBus needs a kernel driver, so the board works without the modules for now.
+        # Disabled on purpose, see docs/bezpieczenstwo-ram.md.
         yield []
 
     def sensors(self):

@@ -29,7 +29,8 @@ i działa na własną odpowiedzialność. Projekt nie jest powiązany z MSI, Tur
 ani SignalRGB.
 
 Wersja dla Windows 10 i 11 jest w przygotowaniu i nie była jeszcze sprawdzona
-na komputerze z tym systemem. [Stan prac i uruchomienie](docs/port-windows.md).
+na komputerze z tym systemem. Nie steruje podświetleniem RAM-u.
+[Stan prac i uruchomienie](docs/port-windows.md).
 
 ## Uruchomienie
 
@@ -46,6 +47,7 @@ cd glow-deck
 Zamknij wcześniej SignalRGB i OpenRGB. Podgląd działa też bez podłączonych
 urządzeń. RAM korzysta z biblioteki `libi2c.so.0` i istniejących uprawnień
 do SMBus, których `devices` nie zmienia.
+[Jak program chroni moduły](docs/bezpieczenstwo-ram.md).
 
 | Polecenie | Działanie |
 | --- | --- |
