@@ -159,6 +159,7 @@ def check(rgb):
     animation = panel.lighting.animation
     animation.thread = threading.Thread(target=animation.cancel.wait)
     animation.thread.start()
+    win.pool.submit(animation.cancel.wait)  # a busy worker must not delay the end of the effect
     win.end_session()
     assert animation.thread is None
     win.quit_panel()
