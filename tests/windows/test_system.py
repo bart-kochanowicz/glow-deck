@@ -101,6 +101,32 @@ class SensorTests(unittest.TestCase):
         for value in (card.load(), card.temperature()):
             self.assertTrue(value is None or 0 <= value <= 150, value)
 
+    def test_skips_a_virtual_display(self):
+        # A virtual display comes first and reports the memory of the real card.
+        cards = {0x111DA8: (0x342, 24), 0xE3D7: (0x230B, 24), 0x128A9: (0x105, 0)}
+
+        def enumerate_cards(reference):
+            adapters = reference._obj
+            adapters.count = len(cards)
+            if adapters.items:
+                for number, low in enumerate(cards):
+                    adapters.items[number].handle = number + 1
+                    adapters.items[number].luid.low = low
+            return 0
+
+        def query(adapter, kind, result):
+            flags, memory = cards[adapter.luid.low]
+            if kind == gpu.ADAPTER_TYPE:
+                result.value = flags
+            else:
+                result.dedicated = memory
+            return True
+
+        with patch.object(gpu, "gdi32") as gdi32, patch.object(gpu, "query", side_effect=query):
+            gdi32.D3DKMTEnumAdapters2.side_effect = enumerate_cards
+            self.assertEqual(gpu.main_card().luid.low, 0xE3D7)
+            self.assertEqual(gdi32.D3DKMTCloseAdapter.call_count, 2)
+
     def test_busiest_engine_of_the_right_card(self):
         def name(pid, card, engine):
             return f"pid_{pid}_luid_0x00000000_0x0000{card}_phys_0_eng_{engine}_engtype_3D"
