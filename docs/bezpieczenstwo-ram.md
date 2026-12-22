@@ -48,7 +48,8 @@ z uprawnieniami administratora, a panel wysyła mu przez potok same kolory.
   `0x71` i `0x73`. Zgodność gniazd z adresami potwierdza Linux na tej płycie.
 - Obowiązuje ta sama lista adresów i to samo sprawdzenie kontrolera co w Linuksie.
 - Każda operacja czeka na blokadę `Access_SMBUS.HTP.Method`. Używa jej też
-  LibreHardwareMonitor, więc oba programy nie mieszają swoich operacji.
+  LibreHardwareMonitor, więc oba programy nie mieszają swoich operacji. Mimo to
+  [wyłącz w nim odczyt RAM](port-windows.md#uruchomienie), bo przeszukuje adresy SPD.
 - Pomocnik odmawia pracy, gdy działa SignalRGB, OpenRGB lub MSI Center.
 - Pierwszy błąd kończy połączenie. Po trzech błędach program zostawia RAM
   w spokoju do ponownego uruchomienia.

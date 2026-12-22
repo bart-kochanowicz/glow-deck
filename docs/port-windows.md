@@ -52,9 +52,23 @@ Zamknij wcześniej SignalRGB, OpenRGB i MSI Center.
 
 Temperatura CPU i pobór mocy wymagają
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
-uruchomionego jako administrator. Włącz w nim **Options → Remote Web Server → Run**
-z adresem `127.0.0.1` i portem 8085. Bez tego programu w tych miejscach są kreski,
+uruchomionego jako administrator. Bez niego w tych miejscach są kreski,
 a efekt Temperatura korzysta z samej karty graficznej.
+
+1. LibreHardwareMonitor nasłuchuje na wszystkich kartach sieciowych, bez hasła,
+   także po wpisaniu adresu `127.0.0.1`. Najpierw zablokuj dostęp z sieci
+   w PowerShellu uruchomionym jako administrator:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "LibreHardwareMonitor 8085" -Direction Inbound -Protocol TCP -LocalPort 8085 -Action Block
+   ```
+
+2. Uruchom program i na pytanie o instalację PawnIO wybierz **Anuluj**.
+3. Odznacz **File → Hardware → RAM**. Ten odczyt przeszukuje SMBus pod adresami SPD
+   ([dlaczego to ważne](bezpieczenstwo-ram.md)). Glow Deck potrzebuje tylko CPU i GPU.
+4. Zamknij program przez **File → Exit**, uruchom go ponownie i zgódź się na PawnIO.
+5. Włącz **Options → Remote Web Server → Run** z portem 8085, a jeśli chcesz,
+   także **Options → Run On Windows Startup**.
 
 ## Budowanie
 
