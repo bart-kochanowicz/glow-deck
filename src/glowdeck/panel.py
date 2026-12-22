@@ -759,6 +759,7 @@ class Panel(Gtk.ApplicationWindow):
 
     def end_session(self):
         """Leave the LEDs alone before the system ends this process. Not called by the GTK thread."""
+        lighting.animation.cancel.set()  # at once, the worker may be busy with the LCD
         wait([self.pool.submit(lighting.animation.stop)], 4)  # Windows allows 5 s
 
     def quit_panel(self, *_):
