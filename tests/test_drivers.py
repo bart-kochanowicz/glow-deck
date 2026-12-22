@@ -7,7 +7,8 @@ from PIL import Image, ImageChops
 
 from glowdeck import dashboard, lighting, platforms
 from glowdeck.drivers import ene, msi, turing
-from glowdeck.profiles import LAYOUTS
+from glowdeck.platforms.base import Sample
+from glowdeck.profiles import ANIMATED, CUSTOM, LAYOUTS, MUSIC, OFF, Profile
 
 REPORT = bytes([msi.REPORT_ID, *range(1, msi.REPORT_SIZE)])
 
@@ -27,50 +28,73 @@ class LightingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             msi.lighting_report(bytes(185), (0, 0, 0), 0)
 
-    def test_spectrum_cycle(self):
-        self.assertEqual(lighting.spectrum_color(0, 191), (191, 0, 0))
-        self.assertEqual(lighting.spectrum_color(8, 191), (0, 191, 0))
-        self.assertEqual(lighting.spectrum_color(16, 191), (0, 0, 191))
-        self.assertEqual(lighting.spectrum_color(24, 191), (191, 0, 0))
-
-    def test_change_speed_keeps_phase(self):
-        effect = lighting.Spectrum()
-        effect.clock = (0, 24)
+    def test_change_keeps_phase(self):
+        animation = lighting.Animation()
+        animation.state = Profile(mode=4, cycle_seconds=24), 0
+        self.assertAlmostEqual(animation.phase(32), 1 / 3)
         with patch("glowdeck.lighting.time.monotonic", return_value=32):
-            effect.set_duration(12)
-        origin, seconds = effect.clock
-        self.assertEqual(lighting.spectrum_color(32-origin, 255, seconds), (0, 255, 0))
-        self.assertEqual(lighting.spectrum_color(36-origin, 255, seconds), (0, 0, 255))
+            animation.update(Profile(mode=4, cycle_seconds=12))
+        self.assertAlmostEqual(animation.phase(32), 1 / 3)
+        self.assertAlmostEqual(animation.phase(36), 2 / 3)
 
-    def test_spectrum_matches_both_dimms_and_stops_before_off(self):
+    def test_led_level_and_readable_accent(self):
+        self.assertEqual(lighting.led_color((1, 0, .5), 1, 75), (191, 0, 96))
+        self.assertEqual(lighting.led_color((1, 0, 0), .5, 100), (128, 0, 0))
+        self.assertEqual(lighting.display_accent((1, 0, .5)), "#FF0080")
+        self.assertEqual(lighting.display_accent((0, 0, 0)), "#666666")
+        self.assertEqual(lighting.display_accent((.1, 0, 0)), "#660000")
+
+    def simulate(self, *profiles):
+        """Apply profiles in turn and return what each device received."""
         board, platform, chips = Mock(), Mock(), [Mock(), Mock()]
         board.get_feature.return_value = bytearray(REPORT)
         platform.board_name.return_value = msi.BOARD
         platform.open_lighting.return_value = board
         platform.memory_devices.side_effect = lambda: nullcontext([1, 2])
+        platform.sensors.return_value.sample.return_value = Sample(1, 40, 1, None, 4, 8)
+        platform.audio.return_value.read.return_value = b""
         with patch.object(platforms, "current", return_value=platform), \
-                patch.object(lighting, "Ene", side_effect=chips * 2):
+                patch.object(lighting, "Ene", side_effect=chips * len(profiles)):
             try:
-                self.assertEqual(lighting.apply_rgb((191, 191, 191), 4), 2)
-                self.assertEqual(lighting.apply_rgb((0, 0, 0), 0), 2)
-                self.assertIsNone(lighting.spectrum.thread)
+                for profile in profiles:
+                    self.assertEqual(lighting.apply_rgb(profile), 2)
             finally:
-                lighting.spectrum.stop()
-        sent = [call.args[0] for call in board.send_feature.call_args_list]
-        frames = [tuple(packet[75:78]) for packet in sent[:-1]]
-        self.assertTrue(frames)
-        for chip in chips:
-            chip.start_direct.assert_called_once_with()
-            self.assertEqual([c.args[0] for c in chip.direct_color.call_args_list], frames)
-            chip.apply.assert_called_once_with((0, 0, 0), 0)
-        self.assertEqual(sent[-1][74:78], bytes(4))
-        self.assertEqual(board.close.call_count, 2)
+                lighting.animation.stop()
+        self.assertEqual(board.close.call_count, len(profiles))
+        return platform, [call.args[0] for call in board.send_feature.call_args_list], chips
+
+    def test_animation_matches_both_dimms_and_stops_before_off(self):
+        for mode in ANIMATED:
+            with self.subTest(mode=mode):
+                platform, sent, chips = self.simulate(Profile(mode=mode), OFF)
+                frames = [tuple(packet[75:78]) for packet in sent[:-1]]
+                self.assertTrue(frames)
+                for chip in chips:
+                    chip.start_direct.assert_called_once_with()
+                    self.assertEqual([c.args[0] for c in chip.direct_color.call_args_list], frames)
+                    chip.apply.assert_called_once_with((0, 0, 0), 0)
+                self.assertEqual(sent[-1][74:78], bytes(4))
+                self.assertEqual(platform.audio.return_value.close.call_count, mode == MUSIC)
+
+    def test_dark_effect_needs_no_animation(self):
+        _, sent, chips = self.simulate(Profile(mode=CUSTOM, brightness=0))
+        self.assertEqual([packet[74:78] for packet in sent], [bytes(4)])
+        chips[0].start_direct.assert_not_called()
+
+    def test_missing_audio_is_reported(self):
+        platform = Mock()
+        platform.board_name.return_value = msi.BOARD
+        platform.audio.side_effect = OSError("Brak PipeWire")
+        with patch.object(platforms, "current", return_value=platform), \
+                self.assertRaisesRegex(OSError, "PipeWire"):
+            lighting.apply_rgb(Profile(mode=MUSIC))
+        platform.open_lighting.assert_not_called()
 
     def test_other_board_is_never_opened(self):
         platform = Mock()
         platform.board_name.return_value = "Inna płyta"
         with patch.object(platforms, "current", return_value=platform), self.assertRaises(OSError):
-            lighting.apply_rgb((1, 2, 3), 1)
+            lighting.apply_rgb(Profile())
         platform.open_lighting.assert_not_called()
 
 

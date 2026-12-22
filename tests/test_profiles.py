@@ -9,7 +9,7 @@ from PIL import Image, ImageChops
 
 from glowdeck import dashboard
 from glowdeck.platforms.base import Sample
-from glowdeck.profiles import DEFAULT, LAYOUTS, Profile, Profiles
+from glowdeck.profiles import CUSTOM, DEFAULT, LAYOUTS, MUSIC, Profile, Profiles
 
 
 class ProfileTests(unittest.TestCase):
@@ -36,8 +36,21 @@ class ProfileTests(unittest.TestCase):
 
     def test_cycle_profile(self):
         self.store.save("Tęcza", Profile(color="#000000", mode=4))
-        self.assertEqual(Profiles(self.path).current.rgb, ((191, 191, 191), 4))
-        self.assertEqual(Profile(brightness=0, mode=4).rgb, ((0, 0, 0), 0))
+        self.assertTrue(Profiles(self.path).current.animated)
+        dark = Profile(brightness=0, mode=4)
+        self.assertFalse(dark.animated)
+        self.assertEqual(dark.rgb, ((0, 0, 0), 0))
+
+    def test_custom_sequence(self):
+        profile = Profile(mode=CUSTOM, colors=("#FF0000", "#000000", "#0000FF"), fade=35)
+        self.store.save("Własny", profile)
+        self.assertEqual(Profiles(self.path).current, profile)
+        self.assertEqual(profile.display_color(None), "#FF0000")
+        for fields in (dict(colors=("#FF0000",)), dict(colors=("#FF0000",) * 9), dict(colors="#FF0000"),
+                       dict(colors=("#FF0000", None)), dict(colors=("#FF0000", "red")), dict(colors=None),
+                       dict(fade=101), dict(fade=-1), dict(fade=50.0), dict(mode=11), dict(mode=3)):
+            with self.assertRaises(ValueError):
+                Profile(**fields)
 
     def test_header(self):
         for text in ("", "Zażółć gęślą jaźń", "W" * 32):
@@ -137,6 +150,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(old.display_color("#FF0000"), "#FF0000")
         self.assertEqual(Profile(mode=4, accent="#333333").display_color("#FF0000"), "#333333")
         self.assertEqual(Profile().display_color("#FF0000"), "#00FFCC")
+        self.assertEqual(Profile(mode=MUSIC).display_color("#FF0000"), "#00FFCC")
         for value in (3, 121, 24.5, True):
             with self.assertRaises(ValueError):
                 Profile(cycle_seconds=value)

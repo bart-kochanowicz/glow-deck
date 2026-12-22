@@ -34,6 +34,9 @@ class WindowsPlatform(Platform):
     def sensors(self):
         raise missing("Czujniki")
 
+    def audio(self):
+        raise missing("Efekt Muzyka")
+
     def sleep_events(self, callback):
         raise missing("Obsługa uśpienia")
 

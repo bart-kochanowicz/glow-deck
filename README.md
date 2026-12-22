@@ -8,8 +8,8 @@ The interface and documentation are in Polish.*
 
 ![Panel Glow Deck na Bazzite](docs/glow-deck.png)
 
-- **RGB płyty i RAM-u** — kolor stały, oddech i zsynchronizowana Tęcza
-  z regulowaną prędkością.
+- **RGB płyty i RAM-u** — kolor stały, oddech i siedem zsynchronizowanych efektów,
+  w tym Muzyka, Temperatura i własna sekwencja kolorów.
 - **Ekran USB** — temperatury, moc CPU i GPU, obciążenie, RAM i zegar w trzech układach,
   z własnym napisem i kolorem zgodnym z LED-ami.
 - **Profile** — zapamiętują wygląd RGB i ekranu, wczytują się po zalogowaniu.
@@ -59,8 +59,24 @@ do SMBus, których `devices` nie zmienia.
 ## Panel
 
 **Oświetlenie RGB.** Wybierz kolor na kole barw lub wpisz HEX, ustaw jasność
-i efekt, a potem kliknij **Zastosuj RGB**. Suwak **Pełny cykl** ustala czas
-przejścia Tęczy przez wszystkie kolory, od 4 do 120 sekund.
+i efekt, a potem kliknij **Zastosuj RGB**. Pasek pod kołem pokazuje przebieg
+efektu, a suwak **Pełny cykl** ustala jego czas, od 4 do 120 sekund.
+
+| Efekt | Działanie |
+| --- | --- |
+| Tęcza, Aurora, Ocean | Płynne przejścia między kolorami |
+| Ogień | Nieregularne migotanie |
+| Muzyka | Wybrany kolor pulsuje w rytm basu odtwarzanego dźwięku |
+| Temperatura | Wyższa z temperatur CPU i GPU, od niebieskiego (40°C) do czerwonego (85°C) |
+| Własny | Twoja sekwencja 2–8 kolorów |
+
+W efekcie **Własny** kliknij kolor na pasku i zmień go kołem lub kodem HEX.
+Przyciski obok paska przesuwają, dodają i usuwają kolory. **Przejścia** ustalają,
+czy kolory płynnie się przenikają (100%), czy przeskakują (0%). Gdy efekt już działa,
+zmiany sekwencji, przejść i cyklu widać na LED-ach od razu.
+
+**Muzyka** odczytuje przez PipeWire (`pw-record`) domyślne wyjście dźwięku,
+nigdy mikrofon. Dźwięk nie jest zapisywany.
 
 **Ekran USB.** Wybierz układ **Wskaźniki**, **Paski** lub **Zegar**.
 **Napis** ma do 32 znaków. Puste pole go ukrywa, a strzałka przywraca

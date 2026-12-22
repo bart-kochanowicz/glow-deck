@@ -14,6 +14,7 @@ jeszcze sprawdzone na sprzęcie.
 | Metoda | Linux | Propozycja dla Windows |
 | --- | --- | --- |
 | `sensors` | procfs, hwmon, DRM | `GetSystemTimes` i `GlobalMemoryStatusEx`; temperatury i GPU np. z LibreHardwareMonitor |
+| `audio` | PipeWire, `pw-record` | WASAPI loopback |
 | `sleep_events` | logind | `WM_POWERBROADCAST` |
 | `tray` | StatusNotifierItem | `Shell_NotifyIcon` |
 | `board_name` | DMI z sysfs | WMI `Win32_BaseBoard.Product` |

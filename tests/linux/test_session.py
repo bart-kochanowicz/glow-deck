@@ -7,6 +7,7 @@ from gi.repository import GLib
 
 from glowdeck.platforms.linux import sleep, tray
 from glowdeck.power import SleepGuard
+from glowdeck.profiles import OFF, Profile
 
 
 class SessionTests(unittest.TestCase):
@@ -21,7 +22,7 @@ class SessionTests(unittest.TestCase):
         with patch.object(sleep.Gio, "bus_get_sync", return_value=bus), \
                 patch("glowdeck.lighting.apply_rgb") as apply, ThreadPoolExecutor(1) as pool:
             guard = SleepGuard(pool, screen, resume)
-            guard.rgb = ((0, 191, 153), 1)
+            guard.light = Profile()
 
             def login(going_down):
                 guard.events.signal(None, None, None, None, None, GLib.Variant("(b)", (going_down,)))
@@ -30,13 +31,13 @@ class SessionTests(unittest.TestCase):
                 login(True)
             pool.submit(lambda: None).result()
             screen.power_off.assert_called_once()
-            apply.assert_called_once_with((0, 0, 0), 0)
+            apply.assert_called_once_with(OFF)
             with self.assertRaises(OSError):
                 os.fstat(writer)
             login(False)
             login(False)
             resume.assert_called_once()
-            self.assertEqual(guard.rgb, ((0, 191, 153), 1))
+            self.assertEqual(guard.light, Profile())
             self.assertEqual(files.get.call_count, 2)
             guard.close()
 

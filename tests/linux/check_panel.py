@@ -40,6 +40,56 @@ def answer(response, text=None):
     wait()
 
 
+def check_effects(win, rgb):
+    for mode, *_ in panel.EFFECTS:
+        win.mode_buttons[mode].set_active(True)
+        height = win.get_height()
+        shot(f"effect-{mode}")
+        assert win.get_height() == height
+        assert win.wheel.get_sensitive() == (mode in panel.PICKED)
+    win.mode_buttons[1].set_active(True)
+    win.choose("#123456")
+    win.mode_buttons[panel.CUSTOM].set_active(True)
+    assert win.entry.get_text() == win.colors[0] != "#123456"
+    left, right, add, remove = win.step_buttons
+    assert not left.get_sensitive() and right.get_sensitive()
+    win.apply.emit("clicked")
+    wait()
+    assert rgb.call_args.args[0].colors == tuple(win.colors)
+
+    # Edit the running sequence: recolor, add, move, remove.
+    win.sequence.press(None, 1, win.sequence.get_width() - 1, 5)
+    assert win.step == 2
+    win.choose("#abcdef")
+    assert win.colors[2] == "#ABCDEF" and win.power.light.colors == tuple(win.colors)
+    add.emit("clicked")
+    assert len(win.colors) == 4 and win.step == 3 and win.picker_note.get_text() == "Kolor 4 z 4"
+    left.emit("clicked")
+    assert win.step == 2 and win.colors[3] == "#ABCDEF"
+    assert win.sequence.key(None, Gdk.KEY_Right, 0, 0) and win.entry.get_text() == "#ABCDEF"
+    remove.emit("clicked")
+    assert win.step == 2 and "#ABCDEF" not in win.colors
+    win.fade.set_value(40)
+    assert win.power.light.fade == 40
+    shot("custom")
+    while add.get_sensitive():
+        add.emit("clicked")
+    assert len(win.colors) == panel.MAX_COLORS
+    shot("custom-full")
+    while remove.get_sensitive():
+        remove.emit("clicked")
+    assert len(win.colors) == panel.MIN_COLORS
+
+    colors = tuple(win.colors)
+    win.save_as.emit("clicked")
+    answer(Gtk.ResponseType.OK, "Sekwencja")
+    win.mode_buttons[1].set_active(True)
+    assert win.entry.get_text() == "#123456" and win.power.light.mode == panel.CUSTOM
+    win.mode_buttons[panel.CUSTOM].set_active(True)
+    assert not win.unsaved
+    assert win.profiles.current.colors == colors
+
+
 def check(rgb):
     app = Gtk.Application(application_id="pl.glowdeck.Test", flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.register()
@@ -78,12 +128,12 @@ def check(rgb):
     assert win.profiles.active == "Wieczór"
     assert win.rgb_note.get_text() == ""
     assert win.header.get_text() == "Zażółć gęślą jaźń"
-    assert win.snapshot().cycle_seconds == 12 and rgb.call_args.args == ((76, 76, 76), 4, 12)
+    assert win.snapshot().cycle_seconds == 12 and rgb.call_args.args == (win.light(),)
 
     win.header.emit("icon-release", Gtk.EntryIconPosition.SECONDARY)
     assert win.snapshot().header == ""
     win.cycle.set_value(42)
-    assert win.power.rgb[-1] == 42
+    assert win.power.light.cycle_seconds == 42
     win.layout.set_selected(2)
     shot("clock")
     win.selector.set_selected(0)
@@ -95,6 +145,7 @@ def check(rgb):
     win.remove.emit("clicked")
     answer(Gtk.ResponseType.OK)
     assert win.profiles.active == "Turkus"
+    check_effects(win, rgb)
     win.quit_panel()
 
 

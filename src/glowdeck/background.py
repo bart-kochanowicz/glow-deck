@@ -21,7 +21,7 @@ class Background:
         if profiles.error:
             print(profiles.error, flush=True)
         self.profile = profiles.current
-        self.power.rgb = (*self.profile.rgb, self.profile.cycle_seconds)
+        self.power.light = self.profile
         self.next_sample = 0
         self.busy = False
         self.resume()
@@ -41,7 +41,7 @@ class Background:
         retry = False
         if apply_rgb:
             try:
-                lighting.apply_rgb(*self.power.rgb)
+                lighting.apply_rgb(self.power.light)
             except OSError as error:
                 print("RGB:", error, flush=True)
                 retry = True
@@ -51,7 +51,7 @@ class Background:
             if now >= self.next_sample:
                 self.sample = self.monitor.sample()
                 self.next_sample = now + 1
-            accent = p.display_color(lighting.spectrum.accent)
+            accent = p.display_color(lighting.animation.accent)
             image = dashboard.frame(self.sample, accent, p.layout, header=p.header)
             self.screen.display(dashboard.native_frame(image, p.reverse), p.lcd)
         except OSError as error:
@@ -69,7 +69,7 @@ class Background:
     def close(self):
         self.power.close()
         self.pool.shutdown()
-        lighting.spectrum.stop()
+        lighting.animation.stop()
         self.screen.close()
 
 

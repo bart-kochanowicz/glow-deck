@@ -1,5 +1,6 @@
 """Wygaszanie urządzeń przed snem i przywracanie ich po wybudzeniu."""
 from glowdeck import lighting, platforms
+from glowdeck.profiles import OFF
 
 
 class SleepGuard:
@@ -8,7 +9,7 @@ class SleepGuard:
         self.screen = screen
         self.resume = resume
         self.sleeping = False
-        self.rgb = None
+        self.light = None  # the profile last sent to the LEDs
         self.events = platforms.current().sleep_events(self.prepare)
 
     def prepare(self, going_down):
@@ -27,9 +28,9 @@ class SleepGuard:
                 self.screen.power_off()
             except OSError as error:
                 print("LCD:", error, flush=True)
-            if self.rgb is not None:
+            if self.light is not None:
                 try:
-                    lighting.apply_rgb((0, 0, 0), 0)
+                    lighting.apply_rgb(OFF)
                 except OSError as error:
                     print("RGB:", error, flush=True)
         finally:

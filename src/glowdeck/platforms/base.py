@@ -52,6 +52,13 @@ class SensorMonitor(Protocol):
     def sample(self) -> Sample: ...
 
 
+class AudioCapture(Protocol):
+    """Dźwięk odtwarzany w systemie: mono, 16 bitów ze znakiem, 8 kHz. Nigdy mikrofon."""
+    def read(self) -> bytes:
+        """Oddaj bez czekania dane od poprzedniego odczytu. W ciszy mogą być puste."""
+    def close(self) -> None: ...
+
+
 class SleepEvents(Protocol):
     """Wywołuje callback(True) przed snem i callback(False) po wybudzeniu."""
     def hold(self) -> None:
@@ -99,6 +106,9 @@ class Platform(ABC):
 
     @abstractmethod
     def sensors(self) -> SensorMonitor: ...
+
+    @abstractmethod
+    def audio(self) -> AudioCapture: ...
 
     @abstractmethod
     def sleep_events(self, callback) -> SleepEvents: ...

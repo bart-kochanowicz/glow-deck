@@ -5,6 +5,7 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import gi
 
@@ -15,22 +16,45 @@ gi.require_version("Graphene", "1.0")
 from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
 from PIL import Image
 
-from glowdeck import dashboard, lighting, logo, platforms
+from glowdeck import dashboard, effects, lighting, logo, platforms
 from glowdeck.drivers.turing import Screen
 from glowdeck.platforms.base import DISPLAY, LIGHTING
 from glowdeck.power import SleepGuard
 from glowdeck.profiles import (
+    AURORA,
+    CUSTOM,
     DEFAULT,
     DEFAULT_HEADER,
+    FIRE,
     HEADER_LIMIT,
     LAYOUTS,
+    MAX_COLORS,
     MAX_CYCLE,
+    MIN_COLORS,
     MIN_CYCLE,
+    MUSIC,
+    OCEAN,
     SPECTRUM,
-    Profile,
+    SYNCED,
+    THERMAL,
     Profiles,
-    led_setting,
 )
+
+EFFECTS = (
+    (1, "Stały", "Jeden kolor"),
+    (2, "Oddech", "Kolor powoli rozjaśnia się i gaśnie"),
+    (SPECTRUM, "Tęcza", "Wszystkie barwy po kolei"),
+    (AURORA, "Aurora", "Zieleń, błękit i fiolet"),
+    (OCEAN, "Ocean", "Spokojne odcienie błękitu"),
+    (FIRE, "Ogień", "Nieregularne migotanie płomienia"),
+    (MUSIC, "Muzyka", "Wybrany kolor pulsuje w rytm basu"),
+    (THERMAL, "Temperatura", "Od niebieskiego przy 40°C do czerwonego przy 85°C"),
+    (CUSTOM, "Własny", "Twoja sekwencja kolorów"),
+    (0, "Wyłącz", "Zgaś podświetlenie"),
+)
+PICKED = (1, 2, MUSIC, CUSTOM)  # effects that use the color wheel
+CYCLED = (SPECTRUM, AURORA, OCEAN, CUSTOM)
+PRESETS = ("#FF536D", "#FF9A48", "#FFDE64", "#6BE675", "#54EAC9", "#508FFF", "#B079FF", "#FFFFFF")
 
 # Neutral greys, so the only colors on screen are the ones being chosen.
 CSS = b"""
@@ -55,6 +79,9 @@ entry:focus-within, button:focus-visible {outline: 2px solid #c8c8c8; outline-of
 entry selection {background: #6a6a6a; color: #ffffff;}
 check {background: #2e2e2e; color: #1a1a1a; border: 1px solid #8a8a8a; box-shadow: none;}
 check:checked {background: #e6e6e6; border-color: #e6e6e6;}
+button.effect {padding: 10px 6px;}
+button.step {padding: 8px;}
+.picker:disabled {opacity: 0.35;}
 scale {padding: 8px 4px;}
 scale trough {background: #444444; min-height: 7px; border: none;}
 scale highlight {background: #c8c8c8;}
@@ -122,7 +149,7 @@ class Logo(Gtk.Widget):
 
 class LcdPreview(Gtk.Widget):
     """LCD image rendered for the pixel density of the monitor."""
-    WIDTH, HEIGHT = 330, 220
+    WIDTH, HEIGHT = 366, 244
     texture = None
 
     def density(self):
@@ -248,6 +275,65 @@ class ColorWheel(Gtk.Widget):
             disc(snapshot, marker, size, color)
 
 
+class SequenceBar(Gtk.Widget):
+    """One cycle of the effect. A custom sequence shows a marker for each color."""
+    def __init__(self, picked):
+        super().__init__(hexpand=True)
+        self.set_size_request(120, 40)
+        self.picked = picked
+        self.stops = []
+        self.colors = ()
+        self.selected = 0
+        click = Gtk.GestureClick()
+        click.connect("pressed", self.press)
+        self.add_controller(click)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.key)
+        self.add_controller(keys)
+        for signal in ("enter", "leave"):
+            focus = Gtk.EventControllerFocus()
+            focus.connect(signal, lambda *_: self.queue_draw())
+            self.add_controller(focus)
+
+    def display(self, stops, colors=(), selected=0):
+        self.stops = [stop(offset, rgba(color)) for offset, color in stops]
+        self.colors, self.selected = colors, selected
+        self.set_focusable(bool(colors))
+        self.set_cursor(Gdk.Cursor.new_from_name("pointer") if colors else None)
+        self.set_tooltip_text("Kliknij kolor, aby go zmienić. Strzałki wybierają następny."
+                              if colors else "Przebieg efektu")
+        self.queue_draw()
+
+    def press(self, gesture, count, x, y):
+        if self.colors:
+            self.grab_focus()
+            index = int(x / self.get_width() * len(self.colors))
+            self.picked(max(0, min(len(self.colors) - 1, index)))
+
+    def key(self, controller, value, code, state):
+        step = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1}.get(value)
+        if step is None or not self.colors:
+            return False
+        self.picked((self.selected + step) % len(self.colors))
+        return True
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        area = rect(0, 0, width, height)
+        if self.has_visible_focus():
+            snapshot.push_rounded_clip(rounded(rect(-3, -3, width + 6, height + 6), 14))
+            snapshot.append_color(rgba("#C8C8C8"), rect(-3, -3, width + 6, height + 6))
+            snapshot.pop()
+        snapshot.push_rounded_clip(rounded(area, 11))
+        snapshot.append_linear_gradient(area, point(0, 0), point(width, 0), self.stops)
+        snapshot.pop()
+        for index, color in enumerate(self.colors):
+            center = (index + 0.5) * width / len(self.colors), height / 2
+            rings = ((15, "#202020"), (13.5, "#FFFFFF"), (10, "#202020"), (9, color))
+            for size, ring in rings if index == self.selected else ((8, "#202020"), (6.5, color)):
+                disc(snapshot, center, size, ring)
+
+
 class Panel(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Glow Deck")
@@ -265,6 +351,8 @@ class Panel(Gtk.ApplicationWindow):
         self.mode_buttons = {}
         self.mode = 1
         self.color = "#54EAC9"
+        self.colors = []  # the custom sequence and its color edited with the wheel
+        self.step = 0
         root = box(True, 14)
         for side in ("top", "bottom", "start", "end"):
             getattr(root, "set_margin_" + side)(18)
@@ -286,7 +374,7 @@ class Panel(Gtk.ApplicationWindow):
         root.append(self.profile_bar())
         cards = box(False, 16)
         root.append(cards)
-        left, right = box(True, 14), box(True, 9)
+        left, right = box(True, 14), box(True, 14)
         for card, text, subtitle in (
             (left, "Oświetlenie RGB", "MSI Mystic Light   /   JRGB + JARGB + RAM"),
             (right, "Ekran USB", "Turing 3,5″   /   480 × 320 px"),
@@ -303,7 +391,8 @@ class Panel(Gtk.ApplicationWindow):
         side = box(True, 10)
         side.set_valign(Gtk.Align.CENTER)
         picker.append(side)
-        side.append(label("Wybrany kolor", "muted"))
+        self.picker_note = label("", "muted")
+        side.append(self.picker_note)
         self.swatch = ColorSample()
         self.swatch.set_size_request(-1, 64)
         side.append(self.swatch)
@@ -315,8 +404,7 @@ class Panel(Gtk.ApplicationWindow):
         side.append(ready)
         swatches = Gtk.Grid(row_spacing=10, column_spacing=10)
         side.append(swatches)
-        for index, color in enumerate(("#FF536D", "#FF9A48", "#FFDE64", "#6BE675",
-                                       "#54EAC9", "#508FFF", "#B079FF", "#FFFFFF")):
+        for index, color in enumerate(PRESETS):
             btn = Gtk.Button(tooltip_text=color, valign=Gtk.Align.CENTER)
             css = Gtk.CssProvider()
             btn.add_css_class("sw" + color[1:])
@@ -328,6 +416,10 @@ class Panel(Gtk.ApplicationWindow):
             Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
             btn.connect("clicked", lambda _, c=color: self.choose(c))
             swatches.attach(btn, index % 4, index // 4, 1, 1)
+        self.picker = (self.wheel, self.swatch, self.entry, ready, swatches)
+        for widget in self.picker:
+            widget.add_css_class("picker")
+        left.append(self.sequence_row())
         row = box()
         row.append(label("Jasność"))
         self.level = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
@@ -339,12 +431,12 @@ class Panel(Gtk.ApplicationWindow):
         row.append(self.level)
         row.append(self.percent)
         left.append(row)
-        modes = box(False, 8)
-        modes.set_homogeneous(True)
+        modes = Gtk.Grid(row_spacing=8, column_spacing=8, column_homogeneous=True)
         left.append(modes)
         group = None
-        for mode, name in ((1, "Stały"), (2, "Oddech"), (SPECTRUM, "Tęcza"), (0, "Wyłącz")):
-            button = Gtk.ToggleButton(label=name)
+        for index, (mode, name, hint) in enumerate(EFFECTS):
+            button = Gtk.ToggleButton(label=name, tooltip_text=hint)
+            button.add_css_class("effect")
             if group:
                 button.set_group(group)
             else:
@@ -352,19 +444,32 @@ class Panel(Gtk.ApplicationWindow):
                 button.set_active(True)
             button.connect("toggled", self.select_mode, mode)
             self.mode_buttons[mode] = button
-            modes.append(button)
-        self.cycle_row = box()
+            modes.attach(button, index % 5, index // 5, 1, 1)
+        timing = box(False, 16)
+        timing.set_homogeneous(True)
+        left.append(timing)
+        self.cycle_row = box(False, 8)
         self.cycle_row.append(label("Pełny cykl"))
         self.cycle = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, MIN_CYCLE, MAX_CYCLE, 1)
         self.cycle.set_hexpand(True)
-        self.cycle.set_tooltip_text("Prędkość Tęczy. Krótszy czas oznacza szybsze przejścia")
+        self.cycle.set_tooltip_text("Czas jednego przebiegu efektu. Krótszy oznacza szybsze zmiany")
         self.cycle.connect("value-changed", self.speed_changed)
         self.cycle_row.append(self.cycle)
         self.duration = label("", "live")
-        self.duration.set_width_chars(6)
+        self.duration.set_width_chars(5)
         self.cycle_row.append(self.duration)
-        self.cycle_row.set_sensitive(False)
-        left.append(self.cycle_row)
+        timing.append(self.cycle_row)
+        self.fade_row = box(False, 8)
+        self.fade_row.append(label("Przejścia"))
+        self.fade = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        self.fade.set_hexpand(True)
+        self.fade.set_tooltip_text("100% to płynne przenikanie, 0% to skok od koloru do koloru")
+        self.fade.connect("value-changed", self.fade_changed)
+        self.fade_row.append(self.fade)
+        self.fade_percent = label("", "live")
+        self.fade_percent.set_width_chars(5)
+        self.fade_row.append(self.fade_percent)
+        timing.append(self.fade_row)
         self.rgb_note = label("", "error")
         self.rgb_note.connect("notify::label", lambda note, _: note.set_visible(bool(note.get_text())))
         self.rgb_note.set_visible(False)
@@ -425,6 +530,7 @@ class Panel(Gtk.ApplicationWindow):
         right.append(self.reverse)
         self.usb_note = label("", "muted")
         right.set_size_request(318, -1)
+        self.usb_note.set_vexpand(True)  # keep both main buttons on one line
         right.append(self.usb_note)
         self.toggle = Gtk.Button(label="Włącz wyświetlanie")
         self.toggle.add_css_class("primary")
@@ -461,15 +567,38 @@ class Panel(Gtk.ApplicationWindow):
             bar.append(button)
         return bar
 
+    def sequence_row(self):
+        row = box(False, 8)
+        self.sequence = SequenceBar(self.edit_step)
+        row.append(self.sequence)
+        self.step_buttons = []
+        for icon, hint, action in (
+            ("go-previous-symbolic", "Przesuń kolor w lewo", lambda *_: self.move_step(-1)),
+            ("go-next-symbolic", "Przesuń kolor w prawo", lambda *_: self.move_step(1)),
+            ("list-add-symbolic", f"Dodaj kolor (do {MAX_COLORS})", self.add_step),
+            ("list-remove-symbolic", "Usuń wybrany kolor", self.remove_step),
+        ):
+            button = Gtk.Button(icon_name=icon, tooltip_text=hint)
+            button.add_css_class("step")
+            button.connect("clicked", action)
+            self.step_buttons.append(button)
+            row.append(button)
+        return row
+
+    def light(self):
+        """The profile with the lighting set in the panel, without the LCD options."""
+        return replace(self.profiles.current, color=self.color.upper(), mode=self.mode,
+                       brightness=round(self.level.get_value()), cycle_seconds=round(self.cycle.get_value()),
+                       colors=tuple(self.colors), fade=round(self.fade.get_value()))
+
     def snapshot(self):
         if not re.fullmatch(r"#?[0-9a-fA-F]{6}", self.entry.get_text()):
             raise ValueError("Sprawdź HEX RGB")
         accent = None
         if not self.link_color.get_active():
             accent = "#" + self.accent.get_text().removeprefix("#").upper()
-        return Profile(self.color.upper(), round(self.level.get_value()), self.mode,
-                       list(LAYOUTS)[self.layout.get_selected()], accent,
-                       round(self.lcd.get_value()), self.reverse.get_active(), round(self.cycle.get_value()),
+        return replace(self.light(), layout=list(LAYOUTS)[self.layout.get_selected()], accent=accent,
+                       lcd=round(self.lcd.get_value()), reverse=self.reverse.get_active(),
                        header=self.header.get_text())
 
     def mark_changes(self, *_):
@@ -511,10 +640,12 @@ class Panel(Gtk.ApplicationWindow):
             self.profile_names = names
             self.selector.set_model(Gtk.StringList.new(names))
         self.selector.set_selected(names.index(self.profiles.active))
-        self.choose(profile.color)
+        self.color, self.colors, self.step = profile.color, list(profile.colors), 0
         self.level.set_value(profile.brightness)
         self.cycle.set_value(profile.cycle_seconds)
+        self.fade.set_value(profile.fade)
         self.mode_buttons[profile.mode].set_active(True)
+        self.show_effect()
         self.header.set_text(profile.header)
         self.layout.set_selected(list(LAYOUTS).index(profile.layout))
         self.accent.set_text(profile.accent or profile.color)
@@ -619,18 +750,18 @@ class Panel(Gtk.ApplicationWindow):
 
     def resume(self):
         self.retries = 8
-        if self.power.rgb is not None:
-            self.restore_rgb(self.power.rgb, 8)
+        if self.power.light is not None:
+            self.restore_rgb(self.power.light, 8)
 
-    def restore_rgb(self, setting, attempts):
-        if not self.power.sleeping and self.power.rgb == setting and not self.applying:
-            future = self.pool.submit(lighting.apply_rgb, *setting)
-            future.add_done_callback(lambda f: GLib.idle_add(self.restored, f, setting, attempts))
+    def restore_rgb(self, light, attempts):
+        if not self.power.sleeping and self.power.light == light and not self.applying:
+            future = self.pool.submit(lighting.apply_rgb, light)
+            future.add_done_callback(lambda f: GLib.idle_add(self.restored, f, light, attempts))
         return False
 
-    def restored(self, future, setting, attempts):
+    def restored(self, future, light, attempts):
         if future.exception() and attempts:
-            GLib.timeout_add_seconds(1, self.restore_rgb, setting, attempts - 1)
+            GLib.timeout_add_seconds(1, self.restore_rgb, light, attempts - 1)
         elif future.exception():
             self.rgb_note.set_text(str(future.exception()))
 
@@ -646,20 +777,77 @@ class Panel(Gtk.ApplicationWindow):
                 note.set_text(str(error))
 
     def speed_changed(self, scale):
-        seconds = round(scale.get_value())
-        self.duration.set_text(f"{seconds} s")
-        if self.loading:
-            return
-        if self.power.rgb and self.power.rgb[1] == SPECTRUM:
-            self.power.rgb = (*self.power.rgb[:2], seconds)
-            lighting.spectrum.set_duration(seconds)
+        self.duration.set_text(f"{scale.get_value():.0f} s")
+        self.update_running()
         self.mark_changes()
+
+    def fade_changed(self, scale):
+        self.fade_percent.set_text(f"{scale.get_value():.0f} %")
+        if not self.loading:
+            self.show_sequence()
+            self.update_running()
+            self.mark_changes()
+
+    def update_running(self):
+        """Show timing and sequence edits on the LEDs at once, if this effect is running."""
+        light = self.power.light
+        if self.loading or self.applying or light is None or not light.animated or light.mode != self.mode:
+            return
+        panel = self.light()
+        changed = replace(light, cycle_seconds=panel.cycle_seconds, colors=panel.colors, fade=panel.fade)
+        if changed != light:
+            self.power.light = changed
+            lighting.animation.update(changed)
 
     def select_mode(self, btn, mode):
         if btn.get_active():
             self.mode = mode
-            self.cycle_row.set_sensitive(mode == SPECTRUM)
-            self.mark_changes()
+            if not self.loading:
+                self.show_effect()
+
+    def show_effect(self):
+        """Match the controls to the effect and load its color into the wheel."""
+        custom, picked = self.mode == CUSTOM, self.mode in PICKED
+        self.cycle_row.set_sensitive(self.mode in CYCLED)
+        self.fade_row.set_sensitive(custom)
+        for widget in self.picker:
+            widget.set_sensitive(picked)
+        count = len(self.colors)
+        if custom:
+            note = f"Kolor {self.step + 1} z {count}"
+        elif picked:
+            note = "Wybrany kolor"
+        else:
+            note = "Efekt ma swoje kolory" if self.mode else "Podświetlenie zgaszone"
+        self.picker_note.set_text(note)
+        for button, usable in zip(self.step_buttons, (self.step > 0, self.step < count - 1,
+                                                      count < MAX_COLORS, count > MIN_COLORS), strict=True):
+            button.set_visible(custom)
+            button.set_sensitive(usable)
+        self.choose(self.colors[self.step] if custom else self.color)
+        self.hex_changed(self.entry)
+
+    def show_sequence(self):
+        self.sequence.display(effects.stops(self.light()),
+                              tuple(self.colors) if self.mode == CUSTOM else (), self.step)
+
+    def edit_step(self, step):
+        self.step = step
+        self.show_effect()
+
+    def move_step(self, offset):
+        target = self.step + offset
+        self.colors[self.step], self.colors[target] = self.colors[target], self.colors[self.step]
+        self.edit_step(target)
+
+    def add_step(self, *_):
+        unused = [color for color in PRESETS if color not in self.colors]
+        self.colors.insert(self.step + 1, (unused or PRESETS)[0])
+        self.edit_step(self.step + 1)
+
+    def remove_step(self, *_):
+        del self.colors[self.step]
+        self.edit_step(min(self.step, len(self.colors) - 1))
 
     def choose(self, color):
         self.entry.set_text(color)
@@ -671,19 +859,24 @@ class Panel(Gtk.ApplicationWindow):
         if not valid:
             self.mark_changes()
             return
-        self.color = "#" + value.lstrip("#")
-        self.wheel.set_color(self.color)
-        self.swatch.set_color(self.color)
+        color = "#" + value.lstrip("#").upper()
+        if self.mode == CUSTOM:
+            self.colors[self.step] = color
+        else:
+            self.color = color
+        self.wheel.set_color(color)
+        self.swatch.set_color(color)
+        self.show_sequence()
+        self.update_running()
         self.screen_changed()
 
     def submit_rgb(self, button):
-        rgb, mode = led_setting(self.color, round(self.level.get_value()), self.mode)
         button.set_label("Wysyłanie…")
         self.applying = True
         self.mark_changes()
         button.set_sensitive(False)
-        self.power.rgb = (rgb, mode, round(self.cycle.get_value()))
-        future = self.pool.submit(lighting.apply_rgb, *self.power.rgb)
+        self.power.light = self.light()
+        future = self.pool.submit(lighting.apply_rgb, self.power.light)
         future.add_done_callback(lambda f: GLib.idle_add(self.rgb_result, f))
 
     def rgb_result(self, future):
@@ -738,7 +931,7 @@ class Panel(Gtk.ApplicationWindow):
             if hasattr(self, "image"):
                 return
             profile = self.profiles.current
-        accent = profile.display_color(lighting.spectrum.accent)
+        accent = profile.display_color(lighting.animation.accent)
         self.sync_note.set_markup(f'<span foreground="{accent}">●</span>  {accent}')
         content = self.sample, accent, profile.layout, profile.header
         self.image = dashboard.frame(*content)
@@ -750,7 +943,7 @@ class Panel(Gtk.ApplicationWindow):
         if now >= self.next_sample:
             self.sample = self.monitor.sample()
             self.next_sample = now + 1
-        elif not (self.mode == SPECTRUM and self.link_color.get_active()):
+        elif not (self.mode in SYNCED and self.link_color.get_active()):
             return True
         self.refresh()
         self.transmit()
@@ -763,7 +956,7 @@ class Panel(Gtk.ApplicationWindow):
         GLib.source_remove(self.timer)
         self.streaming = False
         self.pool.submit(self.screen.close)
-        self.pool.submit(lighting.spectrum.stop)
+        self.pool.submit(lighting.animation.stop)
         self.pool.shutdown(wait=False)
 
 

@@ -44,6 +44,10 @@ class LinuxPlatform(Platform):
         from glowdeck.platforms.linux.sensors import Monitor
         return Monitor()
 
+    def audio(self):
+        from glowdeck.platforms.linux.audio import SystemAudio
+        return SystemAudio()
+
     def sleep_events(self, callback):
         from glowdeck.platforms.linux.sleep import LogindEvents
         return LogindEvents(callback)

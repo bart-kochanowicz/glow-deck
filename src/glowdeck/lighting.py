@@ -1,37 +1,46 @@
-"""Wspólne sterowanie płytą i RAM-em oraz synchronizowany efekt Tęcza."""
-import colorsys
+"""Wspólne sterowanie płytą i RAM-em oraz synchronizowane, animowane efekty."""
 import threading
 import time
 from concurrent.futures import Future
 from contextlib import closing
 
-from glowdeck import platforms
+from glowdeck import effects, platforms
 from glowdeck.drivers import msi
 from glowdeck.drivers.ene import Ene
-from glowdeck.profiles import DEFAULT_CYCLE, SPECTRUM
+from glowdeck.profiles import Profile
 
 FRAME = 0.05
+DIM = 0.4  # the LCD accent must stay readable when the LEDs go dark
 
 
-def spectrum_color(elapsed, level, seconds=DEFAULT_CYCLE):
-    hue = (elapsed / seconds) % 1
-    return tuple(round(c * level) for c in colorsys.hsv_to_rgb(hue, 1, 1))
+def led_color(color, glow, brightness):
+    level = round(255 * brightness / 100)
+    return tuple(round(c * glow * level) for c in color)
 
 
-class Spectrum:
+def display_accent(color):
+    peak = max(color)
+    if peak < DIM:
+        color = tuple(c * DIM / peak for c in color) if peak else (DIM,) * 3
+    return effects.to_hex(color)
+
+
+class Animation:
     """One clock for the motherboard and both DIMMs, separate from slow LCD I/O."""
     def __init__(self):
         self.cancel = threading.Event()
         self.thread = None
         self.accent = None
-        self.clock = (0, DEFAULT_CYCLE)
+        self.state = Profile(), 0  # replaced as a whole, read by the thread
 
-    def set_duration(self, seconds):
-        # Rebase the clock so a speed change does not cause a jump in hue.
-        origin, old = self.clock
+    def phase(self, now):
+        profile, origin = self.state
+        return ((now - origin) / profile.cycle_seconds) % 1
+
+    def update(self, profile):
+        """Change the running effect without a jump, also when the speed differs."""
         now = time.monotonic()
-        phase = ((now - origin) / old) % 1
-        self.clock = now - phase * seconds, seconds
+        self.state = profile, now - self.phase(now) * profile.cycle_seconds
 
     def stop(self):
         if self.thread is not None:
@@ -40,49 +49,51 @@ class Spectrum:
             self.thread = None
         self.accent = None
 
-    def start(self, level, seconds):
-        self.clock = time.monotonic(), seconds
+    def start(self, profile):
+        self.state = profile, time.monotonic()
         self.cancel.clear()
         ready = Future()
-        self.thread = threading.Thread(target=self.run, args=(level, ready),
-                                       daemon=True, name="GlowSpectrum")
+        self.thread = threading.Thread(target=self.run, args=(profile.mode, ready),
+                                       daemon=True, name="GlowAnimation")
         self.thread.start()
         return ready.result()
 
-    def run(self, level, ready):
+    def run(self, mode, ready):
         while not self.cancel.is_set():
             try:
                 platform = platforms.current()
-                with closing(platform.open_lighting()) as board, platform.memory_devices() as devices:
+                with closing(effects.source(mode, platform)) as source, \
+                        closing(platform.open_lighting()) as board, platform.memory_devices() as devices:
                     report = msi.read(board)
                     chips = [Ene(device) for device in devices]
                     for chip in chips:
                         chip.start_direct()
-                    self.animate(board, report, chips, level, ready)
+                    self.animate(board, report, chips, source, ready)
             except Exception as error:
                 if not ready.done():
                     ready.set_exception(error)
                     return
-                print("Tęcza:", error, flush=True)
+                print("Efekt RGB:", error, flush=True)
                 self.cancel.wait(3)
 
-    def animate(self, board, report, chips, level, ready):
+    def animate(self, board, report, chips, source, ready):
         while not self.cancel.is_set():
             now = time.monotonic()
-            origin, seconds = self.clock
-            color = spectrum_color(now - origin, level, seconds)
-            msi.write(board, report, color, 1)
+            profile, phase = self.state[0], self.phase(now)
+            color, glow = effects.frame(profile, phase, now, source.read(now))
+            leds = led_color(color, glow, profile.brightness)
+            msi.write(board, report, leds, 1)
             for chip in chips:
-                chip.direct_color(color)
+                chip.direct_color(leds)
             # LCD brightness is independent of the LED intensity.
-            self.accent = "#%02X%02X%02X" % spectrum_color(now - origin, 255, seconds)
+            self.accent = display_accent(color)
             if not ready.done():
                 ready.set_result(len(chips))
             self.cancel.wait(max(0, now + FRAME - time.monotonic()))
 
 
 # All changes (including suspend) are serialized by the application's worker.
-spectrum = Spectrum()
+animation = Animation()
 
 
 def apply_memory(platform, rgb, mode):
@@ -92,14 +103,15 @@ def apply_memory(platform, rgb, mode):
         return len(devices)
 
 
-def apply_rgb(rgb, mode, seconds=DEFAULT_CYCLE):
+def apply_rgb(profile):
     """Ustaw płytę i RAM. Zwraca liczbę obsłużonych modułów RAM."""
-    spectrum.stop()
+    animation.stop()
     platform = platforms.current()
     if platform.board_name() != msi.BOARD:
         raise OSError("Wymagana płyta MSI MAG B650 Tomahawk WiFi.")
-    if mode == SPECTRUM:
-        return spectrum.start(rgb[0], seconds)
+    if profile.animated:
+        return animation.start(profile)
+    rgb, mode = profile.rgb
     with closing(platform.open_lighting()) as board:
         msi.write(board, msi.read(board), rgb, mode)
     try:

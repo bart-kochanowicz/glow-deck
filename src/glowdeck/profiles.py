@@ -11,22 +11,21 @@ from glowdeck import platforms
 DEFAULT = "Turkus"
 DEFAULT_HEADER = "GLOW  /  DECK"
 HEADER_LIMIT = 32
-SPECTRUM = 4
+# 0 is off. The controllers run 1 (static) and 2 (breathing) on their own.
+SPECTRUM, AURORA, OCEAN, FIRE, MUSIC, THERMAL, CUSTOM = range(4, 11)
+ANIMATED = (SPECTRUM, AURORA, OCEAN, FIRE, MUSIC, THERMAL, CUSTOM)
+# Music changes only the glow, so the LCD keeps the selected color.
+SYNCED = (SPECTRUM, AURORA, OCEAN, FIRE, THERMAL, CUSTOM)
 DEFAULT_CYCLE = 24
 MIN_CYCLE, MAX_CYCLE = 4, 120
-MODES = (0, 1, 2, SPECTRUM)
-
-
-def led_setting(color, brightness, mode):
-    # Automatic color cycling needs a level independent of the LCD accent hue.
-    if mode == SPECTRUM:
-        if brightness == 0:
-            return (0, 0, 0), 0
-        return (round(255 * brightness / 100),) * 3, mode
-    return tuple(round(v * brightness / 100) for v in bytes.fromhex(color[1:])), mode
-
-
+MODES = (0, 1, 2, *ANIMATED)
+DEFAULT_COLORS = ("#FF536D", "#B079FF", "#508FFF")
+MIN_COLORS, MAX_COLORS = 2, 8
 LAYOUTS = {"gauges": "Wskaźniki", "bars": "Paski", "clock": "Zegar"}
+
+
+def valid_color(text):
+    return isinstance(text, str) and re.fullmatch(r"#[\da-fA-F]{6}", text, re.ASCII) is not None
 
 
 @dataclass(frozen=True)
@@ -40,8 +39,12 @@ class Profile:
     reverse: bool = False
     cycle_seconds: int = DEFAULT_CYCLE
     header: str = DEFAULT_HEADER
+    colors: tuple[str, ...] = DEFAULT_COLORS  # the Custom effect
+    fade: int = 100  # % of the time spent blending between them
 
     def __post_init__(self):
+        if isinstance(self.colors, list):  # from JSON
+            object.__setattr__(self, "colors", tuple(self.colors))
         if not (type(self.mode) is int and self.mode in MODES
                 and isinstance(self.header, str) and len(self.header) <= HEADER_LIMIT
                 and self.header.isprintable()
@@ -49,22 +52,35 @@ class Profile:
                 and type(self.brightness) is int and 0 <= self.brightness <= 100
                 and type(self.lcd) is int and 1 <= self.lcd <= 100
                 and type(self.reverse) is bool and self.layout in LAYOUTS
-                and re.fullmatch(r"#[\da-fA-F]{6}", self.color, re.ASCII)
-                and (self.accent is None or re.fullmatch(r"#[\da-fA-F]{6}", self.accent, re.ASCII))):
+                and type(self.fade) is int and 0 <= self.fade <= 100
+                and isinstance(self.colors, tuple) and MIN_COLORS <= len(self.colors) <= MAX_COLORS
+                and all(map(valid_color, self.colors))
+                and valid_color(self.color) and (self.accent is None or valid_color(self.accent))):
             raise ValueError("Nieprawidłowe ustawienia profilu")
 
     @property
+    def animated(self):
+        """Glow Deck computes every frame. Zero brightness needs no animation."""
+        return self.mode in ANIMATED and self.brightness > 0
+
+    @property
     def rgb(self):
-        return led_setting(self.color, self.brightness, self.mode)
+        """Color and mode for the controllers when no animation is needed."""
+        if self.mode in ANIMATED:
+            return (0, 0, 0), 0
+        return tuple(round(v * self.brightness / 100) for v in bytes.fromhex(self.color[1:])), self.mode
 
     @property
     def synced(self):
-        return self.mode == SPECTRUM and self.accent is None and self.brightness > 0
+        return self.mode in SYNCED and self.brightness > 0 and self.accent is None
 
     def display_color(self, current):
         if self.synced and current:
             return current
-        return self.accent or self.color
+        return self.accent or (self.colors[0] if self.mode == CUSTOM else self.color)
+
+
+OFF = Profile(brightness=0, mode=0)
 
 
 def default_path():

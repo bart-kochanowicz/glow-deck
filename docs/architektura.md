@@ -8,7 +8,8 @@ src/glowdeck/
   cli.py          polecenie run i polecenia dodane przez platformę
   panel.py        okno GTK 4
   background.py   praca bez okna (Gamescope)
-  lighting.py     wspólne ustawienie płyty i RAM-u, efekt Tęcza
+  lighting.py     wspólne ustawienie płyty i RAM-u, wątek animacji
+  effects.py      kolory efektów, własne sekwencje, wykrywanie basu
   power.py        wygaszanie przed snem i przywracanie
   logo.py         logo okna, zasobnika i paska zadań
   dashboard.py    obraz 480 × 320 z pomiarami
@@ -19,7 +20,7 @@ src/glowdeck/
     turing.py     polecenia i zmienione bloki ekranu Turing
   platforms/
     base.py       kontrakt Platform i transportów
-    linux/        hidraw, ttyACM, SMBus, logind, zasobnik KDE, instalator
+    linux/        hidraw, ttyACM, SMBus, PipeWire, logind, zasobnik KDE, instalator
     windows/      szkielet portu
 ```
 
@@ -31,6 +32,8 @@ src/glowdeck/
   Pilnuje tego `tests/test_portability.py`. GTK i GLib są dozwolone w `panel.py`
   i `background.py`.
 - Błędy urządzeń zgłaszaj jako `OSError`. Panel pokazuje ich treść.
-- Zapis do urządzeń wykonuje jeden wątek aplikacji. Tęcza ma własny wątek,
-  zatrzymywany przed każdą inną zmianą koloru.
+- Zapis do urządzeń wykonuje jeden wątek aplikacji. Animowane efekty mają
+  własny wątek, zatrzymywany przed zmianą efektu.
+- Nowy efekt to stała w `profiles.py`, gałąź w `effects.frame` i `effects.stops`
+  oraz wpis w `EFFECTS` panelu.
 - Nie zapisuj ustawień w pamięci trwałej kontrolerów i nie skanuj SMBus.
