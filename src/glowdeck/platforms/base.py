@@ -22,6 +22,8 @@ class Sample(NamedTuple):
     gpu_temp: int | None   # °C
     ram_used: float        # GiB
     ram_total: float       # GiB
+    cpu_watts: int | None = None
+    gpu_watts: int | None = None
 
 
 class HidDevice(Protocol):

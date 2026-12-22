@@ -8,6 +8,7 @@ from unittest.mock import patch
 from PIL import Image, ImageChops
 
 from glowdeck import dashboard
+from glowdeck.platforms.base import Sample
 from glowdeck.profiles import DEFAULT, LAYOUTS, Profile, Profiles
 
 
@@ -96,6 +97,17 @@ class ProfileTests(unittest.TestCase):
             self.store.select(DEFAULT)
         self.assertEqual(self.store.current, self.example)
         self.assertEqual(Profiles(self.path).current, self.example)
+
+    def test_power_readings_in_every_layout(self):
+        sample = Sample(34, 46, 62, 49, 8, 32, 33, 217)
+        for layout in LAYOUTS:
+            for scale in (1, 2):
+                with patch.object(dashboard.Canvas, "text") as draw:
+                    dashboard.frame(sample, "#dcbb55", layout, scale=scale)
+                    labels = [call.args[1] for call in draw.call_args_list]
+                    self.assertIn("33 W", labels)
+                    self.assertIn("217 W", labels)
+                    self.assertNotIn("250 W", labels)
 
     def test_dense_preview_matches_lcd_layout(self):
         sample = (34, 46, 62, 49, 8, 32)

@@ -10,7 +10,7 @@ The interface and documentation are in Polish.*
 
 - **RGB płyty i RAM-u** — kolor stały, oddech i zsynchronizowana Tęcza
   z regulowaną prędkością.
-- **Ekran USB** — temperatury, obciążenie, RAM i zegar w trzech układach,
+- **Ekran USB** — temperatury, moc CPU i GPU, obciążenie, RAM i zegar w trzech układach,
   z własnym napisem i kolorem zgodnym z LED-ami.
 - **Profile** — zapamiętują wygląd RGB i ekranu, wczytują się po zalogowaniu.
 - **Uśpienie** — LED-y i ekran gasną przed snem i wracają po wybudzeniu.
@@ -66,6 +66,12 @@ przejścia Tęczy przez wszystkie kolory, od 4 do 120 sekund.
 **Napis** ma do 32 znaków. Puste pole go ukrywa, a strzałka przywraca
 „GLOW / DECK”. **Kolor z RGB** łączy akcent ekranu z kolorem LED-ów. Kreska
 zamiast liczby oznacza niedostępny pomiar.
+
+W każdym układzie moc CPU i GPU jest podana w watach. Pierwszy odczyt CPU
+pojawia się po około sekundzie. Glow Deck oblicza średnią moc procesora
+z dwóch odczytów energii gniazda (`zenergy` lub dostępny licznik RAPL).
+Dla karty AMD odczytuje moc ze sterownika `amdgpu`. Te dwa pomiary nie obejmują
+całego komputera.
 
 **Profile.** **Zapisz jako…** tworzy profil, a **Zapisz** aktualizuje wybrany.
 Ostatnio wybrany profil wczytuje się w KDE i Gamescope. Profil **Turkus** jest

@@ -4,6 +4,7 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
+from glowdeck.platforms.base import Sample
 from glowdeck.profiles import DEFAULT_HEADER
 
 WIDTH, HEIGHT = 480, 320
@@ -57,13 +58,22 @@ class Canvas:
 
 
 def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER, scale=1):
-    cpu, tc, gpu, tg, used, total = sample
+    cpu, tc, gpu, tg, used, total, cpu_watts, gpu_watts = Sample(*sample)
     draw = Canvas(scale)
     white, muted = "#f8f8f8", "#a8a8a8"
 
     def label(x, y, text, size, color=white, anchor="lm"):
         draw.text((x, y), text, size, color, anchor)
 
+    def temperature(value):
+        return f"{value}°C" if value is not None else "—"
+
+    def power(value):
+        return f"{value} W" if value is not None else "— W"
+
+    chips = (("CPU", cpu, temperature(tc), power(cpu_watts)),
+             ("GPU", gpu, temperature(tg), power(gpu_watts)))
+    ram = round(100 * used / total)
     now = datetime.now()
     if header.strip():
         text, size = fit_header(header.strip(), 285 if layout == "clock" else 330)
@@ -71,37 +81,40 @@ def frame(sample, accent, layout="gauges", header=DEFAULT_HEADER, scale=1):
     if layout == "clock":
         label(458, 31, now.strftime("%d.%m.%Y"), 22, muted, "rm")
         label(240, 125, now.strftime("%H:%M"), 110, accent, "mm")
-        for x, name, value in ((85, "CPU", tc), (240, "GPU", tg), (395, "RAM", round(100*used/total))):
+        cards = (*chips, ("RAM", ram, f"{ram}%", f"{used:.1f} GB"))
+        for x, (name, _, value, detail) in zip((85, 240, 395), cards, strict=True):
             draw.rounded_rectangle((x-70, 207, x+70, 304), 17, CARD)
-            label(x, 232, name, 17, muted, "mm")
-            suffix = "%" if name == "RAM" else "°C"
-            label(x, 271, f"{value}{suffix}" if value is not None else "—", 32, anchor="mm")
+            label(x, 225, name, 17, muted, "mm")
+            label(x, 255, value, 29, anchor="mm")
+            label(x, 285, detail, 20, anchor="mm")
         return draw.image
 
     label(458, 31, now.strftime("%H:%M"), 25, anchor="rm")
     if layout == "bars":
-        for y, name, value, temp in ((72, "CPU", cpu, tc), (154, "GPU", gpu, tg),
-                                     (236, "RAM", round(100*used/total), None)):
+        rows = (*chips, ("RAM", ram, f"{used:.1f} / {total:.1f} GB", None))
+        for y, (name, value, detail, watts) in zip((72, 154, 236), rows, strict=True):
             label(22, y+10, name, 22)
-            detail = f"{temp}°C" if temp is not None else "—"
-            if name == "RAM":
-                detail = f"{used:.1f} / {total:.1f} GB"
-            label(240, y+10, detail, 21, muted, "mm")
+            if watts is None:
+                label(240, y+10, detail, 21, muted, "mm")
+            else:
+                label(178, y+10, detail, 21, muted, "mm")
+                label(300, y+10, watts, 21, muted, "mm")
             label(458, y+10, f"{value}%" if value is not None else "—", 23, anchor="rm")
             draw.rounded_rectangle((22, y+35, 458, y+55), 9, TRACK)
             if value and value > 0:
                 draw.rounded_rectangle((22, y+35, 22+round(4.36*value), y+55), 9, accent)
         return draw.image
 
-    for name, value, temp, x in (("CPU", cpu, tc, 14), ("GPU", gpu, tg, 246)):
+    for x, (name, value, temp, watts) in zip((14, 246), chips, strict=True):
         draw.rounded_rectangle((x, 62, x+220, 218), 20, CARD)
         box = (x+10, 95, x+100, 185)
         draw.arc(box, 135, 405, TRACK, 10)
         if value:
             draw.arc(box, 135, 135 + 2.7 * value, accent, 10)
         label(x+55, 142, f"{value}%" if value is not None else "—", 22, anchor="mm")
-        label(x+114, 118, name, 19, muted)
-        label(x+112, 155, f"{temp}°C" if temp is not None else "—", 32)
+        label(x+114, 99, name, 19, muted)
+        label(x+112, 139, temp, 27)
+        label(x+113, 179, watts, 22)
     label(22, 247, "RAM", 18, muted)
     label(458, 247, f"{used:.1f} / {total:.1f} GB", 22, anchor="rm")
     for i in range(44):
