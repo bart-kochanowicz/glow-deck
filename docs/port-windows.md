@@ -104,8 +104,8 @@ Instalator `dist/GlowDeck-Setup.exe` tworzy potem
 9. Ikona na pasku zadań, ostrość okna przy skalowaniu 125% i 150%.
 10. Autostart po ponownym zalogowaniu.
 11. Instalacja, aktualizacja przy działającym programie i odinstalowanie.
-12. Podświetlenie RAM, na końcu i według
-    [instrukcji pierwszego uruchomienia](bezpieczenstwo-ram.md#pierwsze-uruchomienie).
+12. Podświetlenie RAM w sytuacjach, których
+    [jeszcze nie sprawdziliśmy](bezpieczenstwo-ram.md#co-sprawdziliśmy).
 
 ## Dalsze prace
 

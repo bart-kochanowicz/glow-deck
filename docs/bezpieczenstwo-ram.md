@@ -66,8 +66,8 @@ RGB, podkręcania i aktualizacji sprzętu.
 1. Zapisz kopię SPD obu modułów w Linuksie:
    `cp /sys/bus/i2c/devices/9-0051/eeprom ram-a2.spd` i tak samo `9-0053`.
    Numer magistrali może być inny. Kopie zawierają numery seryjne.
-2. Sprawdź, czy w BIOS-ie jest włączone **SPD Write Disable**. BIOS 1.L0 tej płyty
-   nie ma takiej opcji.
+2. Jeśli BIOS ma opcję **SPD Write Disable**, sprawdź, czy jest włączona. BIOS 1.L0
+   tej płyty jej nie ma, więc tym dokładniej wykonaj następny krok.
 3. Odinstaluj MSI Center i uruchom komputer ponownie. Samo wyłączenie usług
    nie wystarczy, bo aplikacja ma własny autostart.
 4. Uruchom instalator z zaznaczonym polem RAM.
