@@ -30,8 +30,9 @@ wgrania danych albo gwarancji. Takie przypadki z DDR5 opisano
 
 Nie uruchamiaj jednocześnie OpenRGB. Zabezpieczenia zmniejszają ryzyko, ale nie
 dają pełnej gwarancji. Nie wyłączaj w BIOS-ie opcji **SPD Write Disable**.
-BIOS 1.L0 płyty MSI B650 Tomahawk WiFi jej nie ma, więc nie blokuje zapisu do SPD.
-Tym bardziej pilnuj wtedy, żeby nie działał żaden inny program używający SMBus.
+BIOS 1.L0 płyty MSI B650 Tomahawk WiFi jej nie ma. Nie wiemy, czy chroni SPD
+w inny sposób, więc przyjmij, że nie. Tym bardziej pilnuj wtedy, żeby nie działał
+żaden inny program używający SMBus.
 
 ## Windows
 
