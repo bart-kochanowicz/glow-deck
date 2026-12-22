@@ -3,7 +3,8 @@ import ctypes
 import re
 from ctypes import wintypes
 
-GET_SEGMENT_SIZE, ADAPTER_PERFORMANCE = 3, 62
+GET_SEGMENT_SIZE, ADAPTER_TYPE, ADAPTER_PERFORMANCE = 3, 15, 62
+RENDERS = 1
 COUNTER = r"\GPU Engine(*)\Utilization Percentage"
 FORMAT_DOUBLE, MORE_DATA = 0x200, ctypes.c_int32(0x800007D2).value
 
@@ -58,6 +59,13 @@ def query(adapter, kind, result):
     return gdi32.D3DKMTQueryAdapterInfo(ctypes.byref(request)) == 0
 
 
+def renders(adapter):
+    """False for a virtual display. It repeats the memory of the real card, but has no usage counters."""
+    flags = wintypes.UINT(RENDERS)
+    query(adapter, ADAPTER_TYPE, flags)
+    return bool(flags.value & RENDERS)
+
+
 def main_card():
     """The adapter with the most memory of its own, or None. Close its handle after use."""
     adapters = Adapters()
@@ -70,7 +78,7 @@ def main_card():
     best, size = None, 0
     for adapter in items[:adapters.count]:
         memory = SegmentSize()
-        if query(adapter, GET_SEGMENT_SIZE, memory) and memory.dedicated > size:
+        if renders(adapter) and query(adapter, GET_SEGMENT_SIZE, memory) and memory.dedicated > size:
             best, size = adapter, memory.dedicated
     for adapter in items[:adapters.count]:
         if best is None or adapter.handle != best.handle:
