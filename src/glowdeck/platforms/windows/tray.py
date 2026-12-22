@@ -13,7 +13,7 @@ from glowdeck import logo
 from glowdeck.platforms.windows.win32 import WINDOW_CLASS, check, kernel32
 
 ICON_MESSAGE, SHOW, QUIT = 0x8001, 0x8002, 0x8003  # WM_APP + n
-WM_DESTROY, WM_CLOSE, WM_LBUTTONUP, WM_RBUTTONUP = 0x2, 0x10, 0x202, 0x205
+WM_DESTROY, WM_CLOSE, WM_ENDSESSION, WM_LBUTTONUP, WM_RBUTTONUP = 0x2, 0x10, 0x16, 0x202, 0x205
 ADD, DELETE = 0, 2
 TOGGLE_ITEM, QUIT_ITEM = 1, 2
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT,
@@ -159,6 +159,9 @@ class Tray:
             GLib.idle_add(self.window.present)
         elif message == QUIT:
             GLib.idle_add(self.window.quit_panel)
+        elif message == WM_ENDSESSION:
+            if wparam:  # zero means that the shutdown was cancelled
+                self.window.end_session()
         elif message == WM_DESTROY:
             shell32.Shell_NotifyIconW(DELETE, ctypes.byref(self.data))
             user32.DestroyIcon(self.icon)

@@ -1,8 +1,10 @@
 """Droga do modułów RAM z zastępczym sterownikiem. Prawdziwej magistrali test nie dotyka."""
+import ctypes
 import struct
 import threading
 import unittest
 from contextlib import closing
+from ctypes import wintypes
 from pathlib import Path
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree
@@ -148,6 +150,9 @@ class HelperTests(unittest.TestCase):
         with ram.connection() as memory:  # the helper stays for the next change
             memory.apply((0, 191, 153), 1)
         self.finish()
+        level, flags = wintypes.DWORD(), wintypes.DWORD()
+        ram.kernel32.GetProcessShutdownParameters(ctypes.byref(level), ctypes.byref(flags))
+        self.assertLess(level.value, 0x280)  # Windows ends the panel before the helper
         for chip in self.bus.chips.values():
             colors = bytes([12, 56, 34]) * 8
             self.assertEqual(chip.writes[:4], [(0x8020, 1), (0x8100, colors[:15]), (0x810F, colors[15:]),

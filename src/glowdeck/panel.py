@@ -4,7 +4,7 @@ import math
 import os
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import replace
 
 import gi
@@ -756,6 +756,10 @@ class Panel(Gtk.ApplicationWindow):
 
         dialog.connect("response", respond)
         dialog.present()
+
+    def end_session(self):
+        """Leave the LEDs alone before the system ends this process. Not called by the GTK thread."""
+        wait([self.pool.submit(lighting.animation.stop)], 4)  # Windows allows 5 s
 
     def quit_panel(self, *_):
         self.shutdown()

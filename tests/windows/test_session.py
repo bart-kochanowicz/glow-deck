@@ -67,6 +67,10 @@ class TrayTests(unittest.TestCase):
             window.present.assert_called_once_with()
             self.assertTrue(platforms.current().show_running())
             self.assertTrue(spin(lambda: window.present.call_count == 2))
+            for ending in (0, 1):  # a cancelled and a real shutdown
+                window.end_session.assert_not_called()
+                tray.user32.SendMessageW(tray.wintypes.HWND(icon.handle), tray.WM_ENDSESSION, ending, 0)
+            window.end_session.assert_called_once_with()
             with self.assertRaises(OSError):  # this process does not end
                 tray.quit_running(.1)
             self.assertTrue(spin(lambda: window.quit_panel.called))
