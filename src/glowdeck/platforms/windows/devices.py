@@ -13,6 +13,9 @@ DISPLAY_ID = "usb#vid_1a86&pid_5722#usb35inchipsv2"
 DISPLAY_KEY = r"SYSTEM\CurrentControlSet\Enum\USB\VID_1A86&PID_5722\USB35INCHIPSV2\Device Parameters"
 BOARD_KEY = r"HARDWARE\DESCRIPTION\System\BIOS"
 RIVALS = {"signalrgb.exe": "SignalRGB", "openrgb.exe": "OpenRGB", "ledkeeper2.exe": "MSI Mystic Light"}
+# These may also use the memory bus, without the shared lock.
+BUS_RIVALS = {**RIVALS, "msi_central_service.exe": "MSI Center", "msi.centralserver.exe": "MSI Center",
+              "mystic_light_service.exe": "MSI Center"}
 
 cfgmgr = ctypes.WinDLL("cfgmgr32")
 
@@ -83,12 +86,12 @@ def processes():
         kernel32.CloseHandle(snapshot)
 
 
-def rivals():
+def rivals(known=RIVALS):
     """Running programs that control the same devices."""
-    return sorted({RIVALS[name.lower()] for name in processes() if name.lower() in RIVALS})
+    return sorted({known[name.lower()] for name in processes() if name.lower() in known})
 
 
-def require_free():
-    names = rivals()
+def require_free(known=RIVALS):
+    names = rivals(known)
     if names:
         raise OSError(f"Najpierw zamknij {', '.join(names)}.")

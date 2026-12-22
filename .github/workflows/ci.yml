@@ -60,7 +60,9 @@ jobs:
           mkdir -p shots
           python -W ignore tests/check_panel.py shots
       - name: Build
-        run: pyinstaller --noconfirm packaging/windows/glow-deck.spec
+        run: |
+          python packaging/windows/fetch_pawnio.py
+          pyinstaller --noconfirm packaging/windows/glow-deck.spec
       - name: Start the packaged application
         shell: pwsh
         run: |
@@ -79,24 +81,35 @@ jobs:
       - name: Install, update and uninstall
         shell: pwsh
         run: |
-          $folder = "$env:LOCALAPPDATA/Programs/Glow Deck"
+          $folder = "$env:ProgramFiles/Glow Deck"
           $key = "HKCU:/Software/Microsoft/Windows/CurrentVersion/Run"
           function Invoke-Setup($file, $extra) {
             $setup = Start-Process $file "/VERYSILENT /SUPPRESSMSGBOXES $extra" -Wait -PassThru
             if ($setup.ExitCode) { throw "$file zakończył się z kodem $($setup.ExitCode)" }
           }
-          Invoke-Setup dist/GlowDeck-Setup.exe "/TASKS=autostart"
+          Invoke-Setup dist/GlowDeck-Setup.exe "/TASKS=autostart,ram"
           Get-ItemPropertyValue $key "Glow Deck"
           $app = Start-Process "$folder/GlowDeck.exe" -PassThru
           Start-Sleep 15
           if ($app.HasExited) { throw "Program nie działa po instalacji" }
+          # Zadanie Harmonogramu uruchamia pomocnika, a ten odmawia pracy na innej płycie.
+          $answer = & "$folder/glow-deck-cli.exe" ram | Out-String
+          $answer
+          if ($answer -notmatch "MSI MAG B650") { throw "Pomocnik RAM nie odpowiedział" }
           Invoke-Setup dist/GlowDeck-Setup.exe
           if (-not $app.WaitForExit(1000)) { throw "Aktualizacja nie zamknęła programu" }
           Get-ItemPropertyValue $key "Glow Deck"
+          schtasks /Query /TN "Glow Deck RAM"
+          if ($LASTEXITCODE) { throw "Aktualizacja wyłączyła RAM" }
           Invoke-Setup "$folder/unins000.exe"
           Start-Sleep 5
           if (Test-Path "$folder/GlowDeck.exe") { throw "Pliki zostały po odinstalowaniu" }
           if ((Get-Item $key).GetValue("Glow Deck")) { throw "Autostart został po odinstalowaniu" }
+          schtasks /Query /TN "Glow Deck RAM" 2>$null
+          if (-not $LASTEXITCODE) { throw "Zadanie RAM zostało po odinstalowaniu" }
+          exit 0
+      - name: Check the PawnIO driver
+        run: python tests/check_pawnio.py
       - uses: actions/upload-artifact@v7
         with:
           name: GlowDeck-Setup

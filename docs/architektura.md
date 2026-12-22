@@ -21,7 +21,7 @@ src/glowdeck/
   platforms/
     base.py       kontrakt Platform i transportów
     linux/        hidraw, ttyACM, SMBus, PipeWire, logind, zasobnik KDE, instalator
-    windows/      HID, port COM, WASAPI, powiadomienia o uśpieniu, zasobnik, autostart
+    windows/      HID, port COM, WASAPI, PawnIO, uśpienie, zasobnik, autostart
 ```
 
 ## Zasady

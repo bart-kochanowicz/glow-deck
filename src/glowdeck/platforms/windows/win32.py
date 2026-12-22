@@ -4,14 +4,18 @@ import uuid
 from ctypes import wintypes
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 INVALID_HANDLE = ctypes.c_void_p(-1).value
 
 kernel32.CreateFileW.restype = wintypes.HANDLE
 kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
                                  wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
 kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
 
 GENERIC_READ_WRITE = 0xC0000000
+WINDOW_CLASS = "GlowDeckTray"  # hidden window of a running panel
 OPEN_EXISTING = 3
 
 
@@ -34,6 +38,16 @@ def open_device(path, share=0):
     if handle == INVALID_HANDLE:
         raise ctypes.WinError(ctypes.get_last_error())
     return handle
+
+
+class SecurityAttributes(ctypes.Structure):
+    """Access rights of a new object, from their text form. The few in use are never freed."""
+    _fields_ = [("size", wintypes.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", wintypes.BOOL)]
+
+    def __init__(self, text):
+        super().__init__(ctypes.sizeof(SecurityAttributes))
+        check(advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            wintypes.LPCWSTR(text), 1, ctypes.byref(self, SecurityAttributes.descriptor.offset), None))
 
 
 class Handle:

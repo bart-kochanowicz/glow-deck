@@ -20,7 +20,7 @@ class SmbusTests(unittest.TestCase):
 
     def test_every_slot_leads_to_an_allowed_address(self):
         for slot in range(0x50, 0x58):
-            self.assertIn(ene.controller_address(slot), smbus.CONTROLLERS)
+            self.assertIn(ene.controller_address(slot), ene.CONTROLLERS)
 
     def test_only_known_modules_are_used(self):
         with tempfile.TemporaryDirectory() as folder:

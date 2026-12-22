@@ -50,11 +50,11 @@ class LightingTests(unittest.TestCase):
         board.get_feature.return_value = bytearray(REPORT)
         platform.board_name.return_value = msi.BOARD
         platform.open_lighting.return_value = board
-        platform.memory_devices.side_effect = lambda: nullcontext([1, 2])
+        platform.memory.side_effect = lambda: nullcontext(ene.Modules([1, 2]))
         platform.sensors.return_value.sample.return_value = Sample(1, 40, 1, None, 4, 8)
         platform.audio.return_value.read.return_value = b""
         with patch.object(platforms, "current", return_value=platform), \
-                patch.object(lighting, "Ene", side_effect=chips * len(profiles)):
+                patch.object(ene, "Ene", side_effect=chips * len(profiles)):
             try:
                 for profile in profiles:
                     self.assertEqual(lighting.apply_rgb(profile), 2)
@@ -194,6 +194,16 @@ class MemoryTests(unittest.TestCase):
         ene.Ene(device).direct_color((12, 34, 56))
         colors = bytes([12, 56, 34]) * 8
         self.assertEqual(device.writes, [(0x8100, colors[:15]), (0x810F, colors[15:]), (0x802F, 1)])
+
+    def test_repeated_color_is_not_sent_again(self):
+        device = FakeEne()
+        chip = ene.Ene(device)
+        for _ in range(2):
+            device.writes.clear()
+            chip.start_direct()
+            for color in ((1, 2, 3), (1, 2, 3)):
+                chip.direct_color(color)
+            self.assertEqual(len(device.writes), 1 + 3)
 
     def test_model_guard(self):
         device = FakeEne(bytes(16))

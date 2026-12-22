@@ -4,7 +4,7 @@ import sys
 import winreg
 from pathlib import Path
 
-from glowdeck.platforms.windows import devices, lhm
+from glowdeck.platforms.windows import devices, lhm, ram
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "Glow Deck"
@@ -52,13 +52,23 @@ def doctor():
         print(f"LibreHardwareMonitor — CPU {reading.cpu_temp}°C, {reading.cpu_watts} W")
     except (OSError, ValueError):
         print("LibreHardwareMonitor — brak. Bez niego nie ma temperatury CPU ani poboru mocy.")
-    print("RAM — podświetlenie jest w Windows celowo wyłączone.")
+    ready = ram.report() and ready
     return 0 if ready else 1
 
 
 def quit_panel():
     from glowdeck.platforms.windows.tray import quit_running
     quit_running()
+    ram.stop()
+
+
+def memory(args):
+    if args.enable:
+        ram.enable()
+    elif args.disable:
+        ram.disable()
+    else:
+        return 0 if ram.report() else 1
 
 
 def register(commands):
@@ -67,5 +77,11 @@ def register(commands):
     startup.set_defaults(handler=lambda args: autostart(not args.disable))
     commands.add_parser("doctor", help="Sprawdź urządzenia i czujniki").set_defaults(
         handler=lambda args: doctor())
+    lights = commands.add_parser("ram", help="Sprawdź podświetlenie RAM")
+    action = lights.add_mutually_exclusive_group()
+    action.add_argument("--enable", action="store_true", help="Włącz (administrator)")
+    action.add_argument("--disable", action="store_true", help="Wyłącz (administrator)")
+    lights.set_defaults(handler=memory)
+    commands.add_parser("ram-helper").set_defaults(handler=lambda args: ram.serve())
     commands.add_parser("quit", help="Zamknij uruchomiony panel").set_defaults(
         handler=lambda args: quit_panel())

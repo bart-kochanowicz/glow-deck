@@ -6,7 +6,6 @@ from contextlib import closing
 
 from glowdeck import effects, platforms
 from glowdeck.drivers import msi
-from glowdeck.drivers.ene import Ene
 from glowdeck.profiles import Profile
 
 FRAME = 0.05
@@ -63,12 +62,10 @@ class Animation:
             try:
                 platform = platforms.current()
                 with closing(effects.source(mode, platform)) as source, \
-                        closing(platform.open_lighting()) as board, platform.memory_devices() as devices:
+                        closing(platform.open_lighting()) as board, platform.memory() as memory:
                     report = msi.read(board)
-                    chips = [Ene(device) for device in devices]
-                    for chip in chips:
-                        chip.start_direct()
-                    self.animate(board, report, chips, source, ready)
+                    memory.start_direct()
+                    self.animate(board, report, memory, source, ready)
             except Exception as error:
                 if not ready.done():
                     ready.set_exception(error)
@@ -76,19 +73,18 @@ class Animation:
                 print("Efekt RGB:", error, flush=True)
                 self.cancel.wait(3)
 
-    def animate(self, board, report, chips, source, ready):
+    def animate(self, board, report, memory, source, ready):
         while not self.cancel.is_set():
             now = time.monotonic()
             profile, phase = self.state[0], self.phase(now)
             color, glow = effects.frame(profile, phase, now, source.read(now))
             leds = led_color(color, glow, profile.brightness)
             msi.write(board, report, leds, 1)
-            for chip in chips:
-                chip.direct_color(leds)
+            memory.direct_color(leds)
             # LCD brightness is independent of the LED intensity.
             self.accent = display_accent(color)
             if not ready.done():
-                ready.set_result(len(chips))
+                ready.set_result(len(memory))
             self.cancel.wait(max(0, now + FRAME - time.monotonic()))
 
 
@@ -97,10 +93,9 @@ animation = Animation()
 
 
 def apply_memory(platform, rgb, mode):
-    with platform.memory_devices() as devices:
-        for device in devices:
-            Ene(device).apply(rgb, mode)
-        return len(devices)
+    with platform.memory() as memory:
+        memory.apply(rgb, mode)
+        return len(memory)
 
 
 def apply_rgb(profile):

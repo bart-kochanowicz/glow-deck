@@ -33,7 +33,41 @@ dają pełnej gwarancji. Nie wyłączaj w BIOS-ie opcji **SPD Write Disable**.
 
 ## Windows
 
-Podświetlenie RAM jest celowo wyłączone. Windows nie udostępnia programom SMBus,
-więc potrzebny byłby dodatkowy sterownik jądra z dostępem do całej magistrali.
-Tej samej magistrali używają też MSI Center i programy pomiarowe. Glow Deck
-nie instaluje takiego sterownika i nie wysyła niczego do modułów.
+Podświetlenie RAM jest domyślnie wyłączone. Włącza je pole w instalatorze.
+Nie było jeszcze sprawdzone na komputerze z prawdziwymi modułami.
+
+Windows nie udostępnia programom SMBus, więc potrzebny jest sterownik jądra.
+Glow Deck używa [PawnIO](https://pawnio.eu), z którego korzystają też
+LibreHardwareMonitor i OpenRGB. Pliki mają podpis autora i stałą sumę kontrolną.
+
+Panel nie ma dostępu do magistrali. Zadanie Harmonogramu uruchamia pomocnika
+z uprawnieniami administratora, a panel wysyła mu przez potok same kolory.
+
+- Model modułu i gniazdo pochodzą z opisu BIOS-u. Program nie czyta SPD.
+- Działa tylko płyta MSI B650 Tomahawk WiFi oraz gniazda A2 i B2, czyli adresy
+  `0x71` i `0x73`. Zgodność gniazd z adresami potwierdza Linux na tej płycie.
+- Obowiązuje ta sama lista adresów i to samo sprawdzenie kontrolera co w Linuksie.
+- Każda operacja czeka na blokadę `Access_SMBUS.HTP.Method`. Używa jej też
+  LibreHardwareMonitor, więc oba programy nie mieszają swoich operacji.
+- Pomocnik odmawia pracy, gdy działa SignalRGB, OpenRGB lub MSI Center.
+- Pierwszy błąd kończy połączenie. Po trzech błędach program zostawia RAM
+  w spokoju do ponownego uruchomienia.
+
+**Co zostaje ryzykiem.** Program, który używa SMBus bez wspólnej blokady, może
+wejść w środek operacji. W Linuksie pilnuje tego jądro, w Windows nikt. Gdy
+podświetlenie RAM jest włączone, nie używaj MSI Center ani innych programów do
+RGB, podkręcania i aktualizacji sprzętu.
+
+### Pierwsze uruchomienie
+
+1. Zapisz kopię SPD obu modułów w Linuksie:
+   `cp /sys/bus/i2c/devices/9-0051/eeprom ram-a2.spd` i tak samo `9-0053`.
+   Numer magistrali może być inny. Kopie zawierają numery seryjne.
+2. Sprawdź, czy w BIOS-ie jest włączone **SPD Write Disable**.
+3. Odinstaluj MSI Center lub wyłącz jego usługi.
+4. Uruchom instalator z zaznaczonym polem RAM.
+5. `glow-deck-cli ram` rozpoznaje moduły bez zmiany kolorów. Ma pokazać dwa.
+6. Dopiero wtedy ustaw stały kolor, a na końcu animację.
+
+Wyłączenie: `glow-deck-cli ram --disable` jako administrator albo ponowne
+uruchomienie instalatora z odznaczonym polem. PawnIO odinstalujesz w Ustawieniach.

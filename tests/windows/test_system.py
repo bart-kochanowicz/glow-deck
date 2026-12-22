@@ -69,8 +69,8 @@ class DeviceTests(unittest.TestCase):
             self.assertEqual((sent[2], bytes(sent[1][:185])), (761, bytes(report)))
 
     def test_board_works_without_memory_modules(self):
-        with platforms.current().memory_devices() as modules:
-            self.assertEqual(modules, [])
+        with platforms.current().memory() as modules:
+            self.assertEqual(len(modules), 0)
 
 
 class SensorTests(unittest.TestCase):

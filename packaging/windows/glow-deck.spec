@@ -1,4 +1,5 @@
-# PyInstaller, uruchamiany w MSYS2 UCRT64:  pyinstaller packaging/windows/glow-deck.spec
+# PyInstaller w MSYS2 UCRT64, po pobraniu sterownika przez fetch_pawnio.py:
+#   pyinstaller packaging/windows/glow-deck.spec
 import sys
 from pathlib import Path
 
@@ -14,11 +15,13 @@ logo.icon(256).save(icon, sizes=[(size, size) for size in sizes],
 
 # Licences of GTK and the other libraries from MSYS2.
 licenses = Path(sys.prefix) / "share/licenses"
+pawnio = ROOT / "build/pawnio"
 
 analysis = Analysis(
     [str(ROOT / "packaging/windows/launcher.py")],
     pathex=[str(ROOT / "src")],
-    datas=[(str(ROOT / "LICENSE"), "."), (str(licenses), "licenses")],
+    datas=[(str(ROOT / "LICENSE"), "."), (str(licenses), "licenses"),
+           (str(pawnio / "SmbusPIIX4.bin"), "pawnio"), (str(pawnio / "COPYING"), "pawnio")],
     # Loaded only when used, so the analysis cannot see them.
     hiddenimports=["glowdeck.panel", *[f"glowdeck.platforms.windows.{path.stem}" for path in
                                        (ROOT / "src/glowdeck/platforms/windows").glob("*.py")

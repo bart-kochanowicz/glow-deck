@@ -96,10 +96,11 @@ class Platform(ABC):
         """Otwórz port ekranu na wyłączność, w trybie surowym."""
 
     @abstractmethod
-    def memory_devices(self):
-        """Menedżer kontekstu z listą SMBusDevice dla rozpoznanych modułów RAM.
+    def memory(self):
+        """Menedżer kontekstu z ene.Modules albo obiektem o tych samych metodach.
 
-        Nie skanuj magistrali. Zwracaj tylko moduły rozpoznane przez odczyt SPD.
+        Nie skanuj magistrali. Używaj tylko modułów o rozpoznanym modelu
+        i adresów dopuszczonych przez ene.check_address.
         """
 
     @abstractmethod

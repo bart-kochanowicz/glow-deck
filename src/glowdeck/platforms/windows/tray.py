@@ -7,9 +7,8 @@ from ctypes import wintypes
 from gi.repository import Gdk, GLib
 
 from glowdeck import logo
-from glowdeck.platforms.windows.win32 import check, kernel32
+from glowdeck.platforms.windows.win32 import WINDOW_CLASS, check, kernel32
 
-CLASS = "GlowDeckTray"
 ICON_MESSAGE, SHOW, QUIT = 0x8001, 0x8002, 0x8003  # WM_APP + n
 WM_DESTROY, WM_CLOSE, WM_LBUTTONUP, WM_RBUTTONUP = 0x2, 0x10, 0x202, 0x205
 ADD, DELETE = 0, 2
@@ -58,8 +57,6 @@ user32.DestroyMenu.argtypes = (wintypes.HMENU,)
 shell32.Shell_NotifyIconW.argtypes = (wintypes.DWORD, ctypes.POINTER(IconData))
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-kernel32.OpenProcess.restype = wintypes.HANDLE
-kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
 
 
 def png(size):
@@ -70,7 +67,7 @@ def png(size):
 
 def show_running():
     """Show the window of a copy that is already running."""
-    window = user32.FindWindowW(CLASS, None)
+    window = user32.FindWindowW(WINDOW_CLASS, None)
     if not window:
         return False
     user32.AllowSetForegroundWindow(-1)
@@ -79,7 +76,7 @@ def show_running():
 
 def quit_running(seconds=15):
     """Close a running copy and wait until its files are free."""
-    window = user32.FindWindowW(CLASS, None)
+    window = user32.FindWindowW(WINDOW_CLASS, None)
     if not window:
         return
     owner = wintypes.DWORD()
@@ -133,12 +130,12 @@ class Tray:
     def create(self):
         self.procedure = WNDPROC(self.receive)  # must outlive the window
         instance = kernel32.GetModuleHandleW(None)
-        user32.UnregisterClassW(CLASS, wintypes.HINSTANCE(instance))
-        definition = WindowClass(procedure=self.procedure, instance=instance, name=CLASS)
+        user32.UnregisterClassW(WINDOW_CLASS, wintypes.HINSTANCE(instance))
+        definition = WindowClass(procedure=self.procedure, instance=instance, name=WINDOW_CLASS)
         check(user32.RegisterClassW(ctypes.byref(definition)))
         # Explorer sends this after a restart, when all icons are gone.
         self.restarted = user32.RegisterWindowMessageW("TaskbarCreated")
-        self.handle = check(user32.CreateWindowExW(0, CLASS, "Glow Deck", 0, 0, 0, 0, 0,
+        self.handle = check(user32.CreateWindowExW(0, WINDOW_CLASS, "Glow Deck", 0, 0, 0, 0, 0,
                                                    None, None, instance, None))
         size = max(16, user32.GetSystemMetrics(49))  # SM_CXSMICON
         data = png(size)

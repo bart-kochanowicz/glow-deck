@@ -8,8 +8,6 @@ from pathlib import Path
 from glowdeck.drivers import ene
 
 I2C_SLAVE = 0x0703
-# Only RGB controllers. SPD (0x50) and voltage control (0x48) live on the same bus.
-CONTROLLERS = range(0x70, 0x78)
 
 
 def modules(root=Path("/sys/bus/i2c/devices")):
@@ -28,8 +26,7 @@ def modules(root=Path("/sys/bus/i2c/devices")):
 
 class I2CDevice:
     def __init__(self, fd, address):
-        if address not in CONTROLLERS:
-            raise ValueError(f"Adres {address:#x} nie należy do kontrolera RGB pamięci")
+        ene.check_address(address)
         self.fd = fd
         self.lib = ctypes.CDLL("libi2c.so.0")
         fcntl.ioctl(fd, I2C_SLAVE, address)
@@ -54,7 +51,7 @@ class I2CDevice:
 
 
 @contextmanager
-def memory_devices():
+def memory():
     """Keep one selected descriptor per DIMM and one lock per bus."""
     with ExitStack() as stack:
         locked = set()
@@ -66,4 +63,4 @@ def memory_devices():
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked.add(bus)
             devices.append(I2CDevice(fd, address))
-        yield devices
+        yield ene.Modules(devices)

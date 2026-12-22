@@ -36,9 +36,9 @@ class LinuxPlatform(Platform):
         from glowdeck.platforms.linux.io import SerialTTY
         return SerialTTY(self.node(DISPLAY))
 
-    def memory_devices(self):
+    def memory(self):
         from glowdeck.platforms.linux import smbus
-        return smbus.memory_devices()
+        return smbus.memory()
 
     def sensors(self):
         from glowdeck.platforms.linux.sensors import Monitor

@@ -29,7 +29,7 @@ i działa na własną odpowiedzialność. Projekt nie jest powiązany z MSI, Tur
 ani SignalRGB.
 
 Wersja dla Windows 10 i 11 jest w przygotowaniu i nie była jeszcze sprawdzona
-na komputerze z tym systemem. Nie steruje podświetleniem RAM-u.
+na komputerze z tym systemem. Podświetlenie RAM-u jest tam domyślnie wyłączone.
 [Stan prac i uruchomienie](docs/port-windows.md).
 
 ## Uruchomienie

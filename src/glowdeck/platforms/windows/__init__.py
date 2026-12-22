@@ -1,6 +1,5 @@
 """Implementacja dla Windows 10 i 11. Stan prac jest w docs/port-windows.md."""
 import os
-from contextlib import contextmanager
 from pathlib import Path
 
 from glowdeck.platforms.base import DISPLAY, Platform
@@ -8,8 +7,12 @@ from glowdeck.platforms.base import DISPLAY, Platform
 
 class WindowsPlatform(Platform):
     access_hint = "Urządzenie jest zajęte przez inny program"
-    lighting_zones = "JRGB + JARGB"
     unique_app = False  # GTK would need a D-Bus server, show_running does the same
+
+    @property
+    def lighting_zones(self):
+        from glowdeck.platforms.windows import ram
+        return "JRGB + JARGB + RAM" if ram.enabled() else "JRGB + JARGB"
 
     def config_dir(self):
         return Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
@@ -32,10 +35,9 @@ class WindowsPlatform(Platform):
         from glowdeck.platforms.windows import devices, io
         return io.SerialPort(devices.display_port())
 
-    @contextmanager
-    def memory_devices(self):
-        # Disabled on purpose, see docs/bezpieczenstwo-ram.md.
-        yield []
+    def memory(self):
+        from glowdeck.platforms.windows import ram
+        return ram.connection()
 
     def sensors(self):
         from glowdeck.platforms.windows.sensors import Monitor

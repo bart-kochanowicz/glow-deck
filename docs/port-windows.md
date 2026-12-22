@@ -1,6 +1,7 @@
 # Glow Deck w Windows
 
-Port korzysta z tego samego panelu GTK 4 co Linux i nie instaluje sterowników.
+Port korzysta z tego samego panelu GTK 4 co Linux. Sterownika wymaga tylko
+opcjonalne podświetlenie RAM.
 Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 
 ## Stan prac
@@ -19,7 +20,7 @@ Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 | Zasobnik i jedna kopia aplikacji | `Shell_NotifyIcon` | Wine, bez widoku ikony |
 | Autostart | klucz `Run` użytkownika | Wine |
 | Instalator, aktualizacja i odinstalowanie | Inno Setup | Wine |
-| Podświetlenie RAM | [celowo wyłączone](bezpieczenstwo-ram.md) | — |
+| Podświetlenie RAM, [domyślnie wyłączone](bezpieczenstwo-ram.md) | PawnIO | zastępcza magistrala |
 
 Wine to nie Windows. Zanim wydamy tę wersję, trzeba przejść listę poniżej
 na prawdziwym systemie.
@@ -28,10 +29,10 @@ na prawdziwym systemie.
 
 Zadanie `windows-app` w CI buduje do pobrania ze strony przebiegu:
 
-- **GlowDeck-Setup** — instalator dla bieżącego użytkownika, bez uprawnień
-  administratora i bez sterowników. Dodaje skrót w menu Start i opcjonalny
-  autostart. Uruchomiony ponownie aktualizuje program.
-- **GlowDeck-windows** — folder bez instalacji. Uruchom w nim `GlowDeck.exe`.
+- **GlowDeck-Setup** — instalator. Dodaje skrót w menu Start, opcjonalny
+  autostart i opcjonalne podświetlenie RAM. Uruchomiony ponownie aktualizuje program.
+- **GlowDeck-windows** — folder bez instalacji i bez obsługi RAM. Uruchom w nim
+  `GlowDeck.exe`.
 
 Pliki nie mają podpisu cyfrowego, więc SmartScreen może ostrzec przy pierwszym
 uruchomieniu. Odinstalowanie zostawia profile.
@@ -44,6 +45,7 @@ do `%APPDATA%\glow-deck`.
 | `glow-deck-cli doctor` | Sprawdź urządzenia i czujniki |
 | `glow-deck-cli autostart` | Uruchamiaj po zalogowaniu |
 | `glow-deck-cli autostart --disable` | Wyłącz autostart |
+| `glow-deck-cli ram` | Rozpoznaj moduły RAM bez zmiany kolorów |
 | `glow-deck-cli quit` | Zamknij uruchomiony panel |
 
 Zamknij wcześniej SignalRGB, OpenRGB i MSI Center.
@@ -62,6 +64,7 @@ W terminalu MSYS2 UCRT64:
 P=mingw-w64-ucrt-x86_64
 pacman -S $P-gtk4 $P-adwaita-icon-theme $P-python-gobject $P-python-pillow $P-pyinstaller
 python glow_deck.py run
+python packaging/windows/fetch_pawnio.py
 pyinstaller packaging/windows/glow-deck.spec
 ```
 
@@ -87,6 +90,8 @@ Instalator `dist/GlowDeck-Setup.exe` tworzy potem
 9. Ikona na pasku zadań, ostrość okna przy skalowaniu 125% i 150%.
 10. Autostart po ponownym zalogowaniu.
 11. Instalacja, aktualizacja przy działającym programie i odinstalowanie.
+12. Podświetlenie RAM, na końcu i według
+    [instrukcji pierwszego uruchomienia](bezpieczenstwo-ram.md#pierwsze-uruchomienie).
 
 ## Dalsze prace
 
