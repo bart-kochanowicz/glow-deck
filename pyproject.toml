@@ -39,3 +39,4 @@ select = ["E", "F", "W", "I", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/glowdeck/panel.py" = ["E402"]  # gi.require_version musi być przed importem
+"src/glowdeck/platforms/windows/tray.py" = ["E402"]

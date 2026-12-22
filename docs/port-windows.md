@@ -19,8 +19,8 @@ Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 | Uśpienie | `PowerRegisterSuspendResumeNotification` | wywołanie zastępcze |
 | Zasobnik i jedna kopia aplikacji | `Shell_NotifyIcon` | Wine, bez widoku ikony |
 | Autostart | klucz `Run` użytkownika | Wine |
-| Instalator, aktualizacja i odinstalowanie | Inno Setup | Wine |
-| Podświetlenie RAM, [domyślnie wyłączone](bezpieczenstwo-ram.md) | PawnIO | zastępcza magistrala |
+| Instalator, aktualizacja i odinstalowanie | Inno Setup | Windows Server |
+| Podświetlenie RAM, [domyślnie wyłączone](bezpieczenstwo-ram.md) | PawnIO | Windows Server, bez prawdziwych modułów |
 
 Wine to nie Windows. Zanim wydamy tę wersję, trzeba przejść listę poniżej
 na prawdziwym systemie.
