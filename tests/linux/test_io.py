@@ -41,9 +41,12 @@ class IoTests(unittest.TestCase):
                 ThreadPoolExecutor(1) as pool:
             result = pool.submit(screen.display, image)
             data = bytearray()
-            while len(data) < 39 + 307200:
+            while len(data) < 307200 + 55 + 307200:
                 self.assertTrue(select.select([master], [], [], 2)[0])
                 data.extend(os.read(master, 8192))
             result.result()
-        self.assertEqual(data[33:39], bytes.fromhex("00 00 04 fd df c5"))
-        self.assertEqual(data[39:], b"\x00\xf8" * 153600)
+        self.assertEqual(data[:307200], bytes(307200))  # ends an interrupted frame
+        setup, frame = data[307200:307249], data[307249:]
+        self.assertIn(bytes.fromhex("00 00 00 00 00 79 64 01 40 01 e0"), setup)
+        self.assertEqual(frame[:6], bytes.fromhex("00 00 04 fd df c5"))
+        self.assertEqual(frame[6:], b"\x00\xf8" * 153600)

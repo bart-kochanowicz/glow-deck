@@ -7,7 +7,9 @@ from glowdeck import platforms
 
 SIZE = (320, 480)
 DEFAULT_BRIGHTNESS = 80
-OFF, ON, BRIGHTNESS, ORIENTATION, DRAW = 0x6C, 0x6D, 0x6E, 0x7A, 0xC5
+OFF, ON, BRIGHTNESS, ORIENTATION, MIRROR, DRAW = 0x6C, 0x6D, 0x6E, 0x79, 0x7A, 0xC5
+PORTRAIT = bytes([100]) + SIZE[0].to_bytes(2, "big") + SIZE[1].to_bytes(2, "big") + bytes(5)
+FRAME = SIZE[0] * SIZE[1] * 2  # bytes
 
 
 def command(op, x=0, y=0, right=0, bottom=0):
@@ -56,8 +58,12 @@ class Screen:
     def open(self, brightness=DEFAULT_BRIGHTNESS):
         self.port = platforms.current().open_display()
         try:
+            # The display keeps its power and settings when the computer restarts. If that
+            # interrupted a frame, it still waits for the rest and would take new data for it.
+            self.port.write(bytes(FRAME))
+            self.port.drain()
             for data in (b"\xff" + bytes(4), brightness_command(brightness), command(ON),
-                         command(ORIENTATION) + bytes(10)):
+                         command(ORIENTATION) + PORTRAIT, command(MIRROR) + bytes(10)):
                 self.send(data)
             self.brightness = brightness
         except Exception:
