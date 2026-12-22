@@ -7,7 +7,7 @@ from gi.repository import GLib
 
 from glowdeck import dashboard, lighting, platforms
 from glowdeck.drivers.turing import Screen
-from glowdeck.power import SleepGuard
+from glowdeck.power import Blackout
 from glowdeck.profiles import Profiles
 
 
@@ -16,7 +16,7 @@ class Background:
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.screen = Screen()
         self.monitor = platforms.current().sensors()
-        self.power = SleepGuard(self.pool, self.screen, self.resume)
+        self.power = Blackout(self.pool, self.screen, self.resume)
         profiles = Profiles()
         if profiles.error:
             print(profiles.error, flush=True)
@@ -30,7 +30,8 @@ class Background:
         self.needs_rgb = True
 
     def tick(self):
-        if not self.busy and not self.power.sleeping:
+        self.power.check_stream()
+        if not self.busy and not self.power.dark:
             self.busy = True
             future = self.pool.submit(self.update, self.needs_rgb)
             self.needs_rgb = False

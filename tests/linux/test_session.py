@@ -5,8 +5,9 @@ from unittest.mock import Mock, patch
 
 from gi.repository import GLib
 
+from glowdeck import platforms
 from glowdeck.platforms.linux import sleep, tray
-from glowdeck.power import SleepGuard
+from glowdeck.power import STREAM_PORTS, Blackout
 from glowdeck.profiles import OFF, Profile
 
 
@@ -21,7 +22,7 @@ class SessionTests(unittest.TestCase):
         screen, resume = Mock(), Mock()
         with patch.object(sleep.Gio, "bus_get_sync", return_value=bus), \
                 patch("glowdeck.lighting.apply_rgb") as apply, ThreadPoolExecutor(1) as pool:
-            guard = SleepGuard(pool, screen, resume)
+            guard = Blackout(pool, screen, resume)
             guard.light = Profile()
 
             def login(going_down):
@@ -40,6 +41,47 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(guard.light, Profile())
             self.assertEqual(files.get.call_count, 2)
             guard.close()
+
+    def test_dark_while_streaming(self):
+        platform, screen, resume = Mock(), Mock(), Mock()
+        platform.udp_ports.return_value = {53, 47998}  # one port may belong to anything
+        with patch.object(platforms, "current", return_value=platform), \
+                patch("glowdeck.lighting.apply_rgb") as apply, ThreadPoolExecutor(1) as pool:
+            guard = Blackout(pool, screen, resume)
+            guard.light = Profile()
+
+            def calls():
+                pool.submit(lambda: None).result()
+                return screen.power_off.call_count, apply.call_count, resume.call_count
+
+            self.assertFalse(guard.check_stream())
+            platform.udp_ports.return_value = {53, *STREAM_PORTS}
+            self.assertTrue(guard.check_stream())
+            self.assertFalse(guard.check_stream())
+            self.assertTrue(guard.dark)
+            self.assertEqual(calls(), (1, 1, 0))
+            apply.assert_called_with(OFF)
+            guard.prepare(True)
+            guard.prepare(False)  # still streaming after sleep
+            self.assertEqual(calls(), (3, 3, 0))
+            platform.udp_ports.return_value = {53}
+            self.assertTrue(guard.check_stream())
+            self.assertFalse(guard.dark)
+            self.assertEqual(calls(), (3, 3, 1))
+
+    def test_stream_ending_during_sleep_waits_for_wake_up(self):
+        platform, resume = Mock(), Mock()
+        with patch.object(platforms, "current", return_value=platform), \
+                patch("glowdeck.lighting.apply_rgb"), ThreadPoolExecutor(1) as pool:
+            guard = Blackout(pool, Mock(), resume)
+            platform.udp_ports.return_value = STREAM_PORTS
+            guard.check_stream()
+            guard.prepare(True)
+            platform.udp_ports.return_value = set()
+            guard.check_stream()
+            resume.assert_not_called()
+            guard.prepare(False)
+            resume.assert_called_once_with()
 
     def test_tray_icon_is_argb(self):
         icons = tray.pixmaps().unpack()

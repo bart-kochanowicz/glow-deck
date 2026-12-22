@@ -48,6 +48,10 @@ class LinuxPlatform(Platform):
         from glowdeck.platforms.linux.audio import SystemAudio
         return SystemAudio()
 
+    def udp_ports(self):
+        from glowdeck.platforms.linux import sensors
+        return sensors.udp_ports()
+
     def sleep_events(self, callback):
         from glowdeck.platforms.linux.sleep import LogindEvents
         return LogindEvents(callback)

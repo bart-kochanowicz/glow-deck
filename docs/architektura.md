@@ -10,7 +10,7 @@ src/glowdeck/
   background.py   praca bez okna (Gamescope)
   lighting.py     wspólne ustawienie płyty i RAM-u, wątek animacji
   effects.py      kolory efektów, własne sekwencje, wykrywanie basu
-  power.py        wygaszanie przed snem i przywracanie
+  power.py        wygaszanie przed snem i na czas streamu, przywracanie
   logo.py         logo okna, zasobnika i paska zadań
   dashboard.py    obraz 480 × 320 z pomiarami
   profiles.py     profile w JSON
@@ -35,6 +35,8 @@ src/glowdeck/
 - Błędy urządzeń zgłaszaj jako `OSError`. Panel pokazuje ich treść.
 - Zapis do urządzeń wykonuje jeden wątek aplikacji. Animowane efekty mają
   własny wątek, zatrzymywany przed zmianą efektu.
+- Stream z Sunshine rozpoznaje `power.py` po otwartych portach UDP 47998–48000.
+  Działa to dla domyślnego portu Sunshine (47989) i nie wymaga jego konfiguracji.
 - Nowy efekt to stała w `profiles.py`, gałąź w `effects.frame` i `effects.stops`
   oraz wpis w `EFFECTS` panelu.
 - Nie zapisuj ustawień w pamięci trwałej kontrolerów i nie skanuj SMBus.

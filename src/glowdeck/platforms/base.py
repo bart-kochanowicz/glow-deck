@@ -110,6 +110,10 @@ class Platform(ABC):
     def audio(self) -> AudioCapture: ...
 
     @abstractmethod
+    def udp_ports(self) -> set[int]:
+        """Lokalne porty UDP otwarte teraz przez dowolny program."""
+
+    @abstractmethod
     def sleep_events(self, callback) -> SleepEvents: ...
 
     @abstractmethod

@@ -28,6 +28,14 @@ def number(path):
         return None
 
 
+def udp_ports():
+    ports = set()
+    for name in ("udp", "udp6"):
+        for line in read(Path("/proc/net", name)).splitlines()[1:]:
+            ports.add(int(line.split()[1].rpartition(":")[2], 16))
+    return ports
+
+
 def package_energy(zenergy):
     """Return the source and µJ for the whole socket, excluding per-core counters."""
     if zenergy:

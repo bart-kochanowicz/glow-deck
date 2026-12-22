@@ -19,7 +19,7 @@ from PIL import Image
 from glowdeck import dashboard, effects, lighting, logo, platforms
 from glowdeck.drivers.turing import Screen
 from glowdeck.platforms.base import DISPLAY, LIGHTING
-from glowdeck.power import SleepGuard
+from glowdeck.power import Blackout
 from glowdeck.profiles import (
     AURORA,
     CUSTOM,
@@ -34,6 +34,7 @@ from glowdeck.profiles import (
     MIN_CYCLE,
     MUSIC,
     OCEAN,
+    OFF,
     SPECTRUM,
     SYNCED,
     THERMAL,
@@ -343,7 +344,8 @@ class Panel(Gtk.ApplicationWindow):
         self.platform = platforms.current()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.screen = Screen()
-        self.power = SleepGuard(self.pool, self.screen, self.resume)
+        self.power = Blackout(self.pool, self.screen, self.resume)
+        self.power.check_stream()
         self.retries = 0
         self.tray = None
         self.streaming = self.busy = self.applying = False
@@ -779,7 +781,7 @@ class Panel(Gtk.ApplicationWindow):
             self.restore_rgb(self.power.light, 8)
 
     def restore_rgb(self, light, attempts):
-        if not self.power.sleeping and self.power.light == light and not self.applying:
+        if not self.power.dark and self.power.light == light and not self.applying:
             future = self.pool.submit(lighting.apply_rgb, light)
             future.add_done_callback(lambda f: GLib.idle_add(self.restored, f, light, attempts))
         return False
@@ -901,14 +903,17 @@ class Panel(Gtk.ApplicationWindow):
         self.mark_changes()
         button.set_sensitive(False)
         self.power.light = self.light()
-        future = self.pool.submit(lighting.apply_rgb, self.power.light)
+        future = self.pool.submit(lighting.apply_rgb, OFF if self.power.dark else self.power.light)
         future.add_done_callback(lambda f: GLib.idle_add(self.rgb_result, f))
 
     def rgb_result(self, future):
         self.applying = False
         self.hex_changed(self.entry)
         self.apply.set_label("Zastosuj RGB")
-        self.rgb_note.set_text(str(future.exception() or ""))
+        self.rgb_note.set_text(str(future.exception() or self.stream_note()))
+
+    def stream_note(self):
+        return "RGB i ekran zgaszone na czas streamu" if self.power.hosting else ""
 
     def toggle_screen(self, button):
         if self.streaming:
@@ -926,7 +931,7 @@ class Panel(Gtk.ApplicationWindow):
         self.pool.submit(self.screen.close)
 
     def transmit(self):
-        if self.streaming and not self.busy and not self.power.sleeping:
+        if self.streaming and not self.busy and not self.power.dark:
             self.busy = True
             native = dashboard.native_frame(self.image, self.reverse.get_active())
             future = self.pool.submit(self.screen.display, native, round(self.lcd.get_value()))
@@ -934,7 +939,7 @@ class Panel(Gtk.ApplicationWindow):
 
     def sent(self, future):
         self.busy = False
-        if not self.streaming or self.power.sleeping:
+        if not self.streaming or self.power.dark:
             return
         error = future.exception()
         if error and self.retries:
@@ -968,6 +973,8 @@ class Panel(Gtk.ApplicationWindow):
         if now >= self.next_sample:
             self.sample = self.monitor.sample()
             self.next_sample = now + 1
+            if self.power.check_stream():
+                self.rgb_note.set_text(self.stream_note())
         elif not (self.mode in SYNCED and self.link_color.get_active()):
             return True
         self.refresh()

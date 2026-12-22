@@ -12,7 +12,7 @@ except ImportError as error:
 
 from glowdeck import platforms
 from glowdeck.platforms.windows import sleep, tray
-from glowdeck.power import SleepGuard
+from glowdeck.power import Blackout
 
 
 def spin(condition, seconds=5):
@@ -29,7 +29,7 @@ class SleepTests(unittest.TestCase):
         screen, resume = Mock(), Mock()
         screen.power_off.side_effect = lambda: time.sleep(.3)
         with patch("glowdeck.lighting.apply_rgb"), ThreadPoolExecutor(1) as pool:
-            guard = SleepGuard(pool, screen, resume)
+            guard = Blackout(pool, screen, resume)
             self.assertIsInstance(guard.events, sleep.PowerEvents)
             started = time.monotonic()
             system = threading.Thread(target=guard.events.notify, args=(None, sleep.SUSPEND, None))

@@ -9,6 +9,12 @@ from glowdeck.platforms.base import Sample
 from glowdeck.platforms.windows import gpu, lhm
 from glowdeck.platforms.windows.win32 import check, kernel32
 
+INSUFFICIENT_BUFFER = 122
+# Address family, size of a table row and offset of the port in it.
+UDP_ROWS = ((2, 8, 4), (23, 24, 20))
+iphlpapi = ctypes.WinDLL("iphlpapi")
+iphlpapi.GetExtendedUdpTable.argtypes = (ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL,
+                                         wintypes.ULONG, ctypes.c_int, wintypes.ULONG)
 RETRY = 10  # seconds between searches for LibreHardwareMonitor
 
 
@@ -29,6 +35,21 @@ def memory():
     status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
     check(kernel32.GlobalMemoryStatusEx(ctypes.byref(status)))
     return (status.total - status.available) / 2**30, status.total / 2**30
+
+
+def udp_ports():
+    ports = set()
+    for family, row, offset in UDP_ROWS:
+        size, table = wintypes.DWORD(), None
+        while (error := iphlpapi.GetExtendedUdpTable(table, ctypes.byref(size), False, family, 0, 0)) \
+                == INSUFFICIENT_BUFFER:
+            table = ctypes.create_string_buffer(size.value)
+        if error or table is None:
+            continue
+        data = table.raw
+        for start in range(4 + offset, 4 + row * int.from_bytes(data[:4], "little"), row):
+            ports.add(int.from_bytes(data[start:start + 2], "big"))
+    return ports
 
 
 class Watcher:

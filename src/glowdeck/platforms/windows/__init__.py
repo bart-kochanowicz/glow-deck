@@ -47,6 +47,10 @@ class WindowsPlatform(Platform):
         from glowdeck.platforms.windows.audio import SystemAudio
         return SystemAudio()
 
+    def udp_ports(self):
+        from glowdeck.platforms.windows import sensors
+        return sensors.udp_ports()
+
     def sleep_events(self, callback):
         from glowdeck.platforms.windows.sleep import PowerEvents
         return PowerEvents(callback)

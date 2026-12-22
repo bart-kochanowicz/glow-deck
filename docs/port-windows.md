@@ -17,6 +17,7 @@ Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 | Temperatura i moc CPU, moc GPU | LibreHardwareMonitor | Windows 11, wersja 0.9.6 |
 | Efekt Muzyka | WASAPI loopback | Wine |
 | Uśpienie | `PowerRegisterSuspendResumeNotification` | Windows 11, powrót po 20 s uśpienia S3 |
+| Wygaszanie na czas streamu z Sunshine | `GetExtendedUdpTable` | tylko odczyt portów w CI |
 | Zasobnik i jedna kopia aplikacji | `Shell_NotifyIcon` | Wine, bez widoku ikony |
 | Autostart | klucz `Run` użytkownika | Wine |
 | Instalator, aktualizacja i odinstalowanie | Inno Setup | Windows Server; Windows 11 bez odinstalowania |
@@ -104,7 +105,8 @@ Instalator `dist/GlowDeck-Setup.exe` tworzy potem
 9. Ikona na pasku zadań, ostrość okna przy skalowaniu 125% i 150%.
 10. Autostart po ponownym zalogowaniu.
 11. Instalacja, aktualizacja przy działającym programie i odinstalowanie.
-12. Podświetlenie RAM w sytuacjach, których
+12. LED-y i ekran gasną po połączeniu z Moonlight i wracają po rozłączeniu.
+13. Podświetlenie RAM w sytuacjach, których
     [jeszcze nie sprawdziliśmy](bezpieczenstwo-ram.md#co-sprawdziliśmy).
 
 ## Dalsze prace

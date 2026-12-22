@@ -1,10 +1,13 @@
 """Pilnuje, żeby wspólny kod nie zaczął zależeć od Linuksa."""
 import os
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from glowdeck import platforms
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 CHECK = """
@@ -31,6 +34,14 @@ assert not [name for name in sys.modules if name.startswith("glowdeck.platforms.
 
 
 class PortabilityTests(unittest.TestCase):
+    def test_open_udp_ports(self):
+        for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            with socket.socket(family, socket.SOCK_DGRAM) as opened:
+                opened.bind((address, 0))
+                port = opened.getsockname()[1]
+                self.assertIn(port, platforms.current().udp_ports())
+            self.assertNotIn(port, platforms.current().udp_ports())
+
     def test_core_runs_on_windows_backend(self):
         with tempfile.TemporaryDirectory() as temp:
             env = dict(os.environ, PYTHONPATH=str(SRC), APPDATA=temp, PYTHONUTF8="1")

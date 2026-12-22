@@ -15,7 +15,7 @@ class BackgroundTests(unittest.TestCase):
         profile = Profile("#FF536D", 30, 2, "bars", "#FFAC40", 45, True)
         Profiles(path).save("Wieczór", profile)
         with patch("glowdeck.background.Profiles", return_value=Profiles(path)), \
-                patch("glowdeck.background.SleepGuard", return_value=Mock()), \
+                patch("glowdeck.background.Blackout", return_value=Mock()), \
                 patch("glowdeck.lighting.apply_rgb") as rgb, \
                 patch("glowdeck.background.Screen") as screen, \
                 patch("glowdeck.background.dashboard.frame") as draw:
@@ -27,7 +27,7 @@ class BackgroundTests(unittest.TestCase):
             self.assertEqual(screen.return_value.display.call_args.args[1], 45)
 
     def test_gamescope_syncs_selected_speed_and_color(self):
-        with patch("glowdeck.background.Profiles") as store, patch("glowdeck.background.SleepGuard"), \
+        with patch("glowdeck.background.Profiles") as store, patch("glowdeck.background.Blackout"), \
                 patch("glowdeck.lighting.apply_rgb") as apply, patch("glowdeck.background.Screen"), \
                 patch.object(lighting.animation, "accent", "#23ABFF"), \
                 patch("glowdeck.background.dashboard.frame") as draw:

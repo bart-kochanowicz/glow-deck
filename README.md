@@ -14,6 +14,8 @@ The interface and documentation are in Polish.*
   z własnym napisem i kolorem zgodnym z LED-ami.
 - **Profile** — zapamiętują wygląd RGB i ekranu, wczytują się po zalogowaniu.
 - **Uśpienie** — LED-y i ekran gasną przed snem i wracają po wybudzeniu.
+- **Stream z Sunshine** — LED-y i ekran gasną, gdy ktoś ogląda ten komputer przez Moonlight,
+  i wracają po rozłączeniu.
 
 ## Obsługiwany sprzęt
 
