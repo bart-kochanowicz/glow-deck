@@ -16,7 +16,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install system libraries
         run: |
           sudo apt-get update
@@ -26,13 +26,58 @@ jobs:
       - name: Test
         run: /usr/bin/python3 -m unittest discover -t . -s tests -v
 
-  # Rdzeń bez sprzętu. Testy z tests/linux są tu pomijane.
+  # Zwykły Python bez GTK. Testy zasobnika i uśpienia są tu pomijane.
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python -m pip install Pillow
       - run: python -m unittest discover -t . -s tests -v
+
+  # Panel GTK z MSYS2 i spakowana aplikacja do pobrania.
+  windows-app:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GSK_RENDERER: cairo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            gtk4:p adwaita-icon-theme:p python-gobject:p python-pillow:p pyinstaller:p
+      - name: Test
+        run: python -W ignore -m unittest discover -t . -s tests -v
+      - name: Click through the panel
+        run: |
+          mkdir -p shots
+          python -W ignore tests/check_panel.py shots
+      - name: Build
+        run: pyinstaller --noconfirm packaging/windows/glow-deck.spec
+      - name: Start the packaged application
+        shell: pwsh
+        run: |
+          dist/GlowDeck/glow-deck-cli.exe --version
+          if ($LASTEXITCODE) { exit 1 }
+          $app = Start-Process dist/GlowDeck/GlowDeck.exe -PassThru
+          Start-Sleep 15
+          Get-Content "$env:LOCALAPPDATA/glow-deck/log.txt"
+          if ($app.HasExited) { throw "GlowDeck.exe zakończył się z kodem $($app.ExitCode)" }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GlowDeck-windows
+          path: dist/GlowDeck
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: panel-windows
+          path: shots
+          if-no-files-found: ignore

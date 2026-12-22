@@ -1,6 +1,6 @@
 """Przeklikuje prawdziwy panel GTK z zastąpionym sprzętem. Wymaga ekranu.
 
-    xvfb-run -a python3 tests/linux/check_panel.py [katalog na zrzuty]
+    xvfb-run -a python3 tests/check_panel.py [katalog na zrzuty]
 """
 import os
 import subprocess
@@ -9,12 +9,13 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 config = tempfile.TemporaryDirectory()
-os.environ["XDG_CONFIG_HOME"] = config.name
+os.environ["XDG_CONFIG_HOME"] = os.environ["APPDATA"] = config.name
 
 from glowdeck import panel  # noqa: E402, I001
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from PIL import ImageGrab  # noqa: E402
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 
@@ -28,7 +29,11 @@ def wait():
 def shot(name):
     wait()
     if SHOTS:
-        subprocess.run(["import", "-window", "root", "-trim", f"{SHOTS}/{name}.png"], check=True)
+        path = f"{SHOTS}/{name}.png"
+        if sys.platform == "win32":
+            ImageGrab.grab().save(path)
+        else:
+            subprocess.run(["import", "-window", "root", "-trim", path], check=True)
 
 
 def answer(response, text=None):

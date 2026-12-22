@@ -1,37 +1,78 @@
-# Port na Windows
+# Glow Deck w Windows
 
-Glow Deck nie działa jeszcze na Windows. Gotowy jest podział kodu: sterowniki
-urządzeń, profile, efekty i obraz LCD nie zależą od Linuksa, a CI uruchamia ich
-testy na Windows. `WindowsPlatform` podaje katalog ustawień w `%APPDATA%`.
-Pozostałe metody zgłaszają `NotSupported`, więc `run` kończy się komunikatem.
+Port korzysta z tego samego panelu GTK 4 co Linux i nie instaluje sterowników.
+Kod systemowy jest w `src/glowdeck/platforms/windows/`.
 
-## Do zrobienia
+## Stan prac
 
-Uzupełnij metody w `src/glowdeck/platforms/windows/`. Kontrakt opisuje
-[base.py](../src/glowdeck/platforms/base.py). Propozycje w tabeli nie były
-jeszcze sprawdzone na sprzęcie.
-
-| Metoda | Linux | Propozycja dla Windows |
+| Funkcja | Źródło w Windows | Sprawdzone |
 | --- | --- | --- |
-| `sensors` | procfs, hwmon, DRM | `GetSystemTimes` i `GlobalMemoryStatusEx`; temperatury i GPU np. z LibreHardwareMonitor |
-| `audio` | PipeWire, `pw-record` | WASAPI loopback |
-| `sleep_events` | logind | `WM_POWERBROADCAST` |
-| `tray` | StatusNotifierItem | `Shell_NotifyIcon` |
-| `board_name` | DMI z sysfs | WMI `Win32_BaseBoard.Product` |
-| `open_display`, `probe` | ttyACM | port COM wykryty po `1a86:5722` i numerze `USB35INCHIPSV2`, np. pyserial |
-| `open_lighting` | hidraw | `HidD_GetFeature` i `HidD_SetFeature` dla `1462:7d75` |
-| `memory_devices` | libi2c | wymaga sterownika jądra z dostępem do SMBus |
-| `add_commands` | install, autostart, doctor | autostart i instalator |
+| Panel, profile, edytor sekwencji | GTK 4 z MSYS2 | Wine |
+| Płyta MSI | `HidD_GetFeature`, `HidD_SetFeature` | Wine, prawdziwa płyta |
+| Ekran USB, przesyłanie obrazu | port COM | Wine, prawdziwy ekran |
+| Ekran USB, wykrywanie portu | numer `USB35INCHIPSV2` | tylko dane testowe |
+| CPU i RAM | `GetSystemTimes`, `GlobalMemoryStatusEx` | Wine |
+| Obciążenie i temperatura GPU | PDH, `D3DKMTQueryAdapterInfo` | tylko dane testowe |
+| Temperatura i moc CPU, moc GPU | LibreHardwareMonitor | tylko dane testowe |
+| Efekt Muzyka | WASAPI loopback | Wine |
+| Uśpienie | `PowerRegisterSuspendResumeNotification` | wywołanie zastępcze |
+| Zasobnik i jedna kopia aplikacji | `Shell_NotifyIcon` | Wine, bez widoku ikony |
+| Autostart | klucz `Run` użytkownika | Wine |
+| Podświetlenie RAM | wymaga sterownika SMBus | brak |
 
-Zacznij od `sensors`, `sleep_events` i `tray`. Bez nich nie otworzy się okno.
-Potem dodaj ekran USB i płytę MSI. RAM zostaw na koniec, bo dostęp do SMBus
-jest w Windows najtrudniejszy. Do tego czasu `memory_devices` może zwracać
-pustą listę, a płyta będzie działać bez modułów.
+Wine to nie Windows. Zanim wydamy tę wersję, trzeba przejść listę poniżej
+na prawdziwym systemie.
 
-## Decyzje do podjęcia
+## Uruchomienie
 
-- **Okno.** Panel używa GTK 4 przez PyGObject. Na Windows wymaga to MSYS2 albo
-  dołączenia bibliotek GTK do instalatora. Alternatywą jest osobny interfejs
-  korzystający z tego samego rdzenia.
-- **Wyłączność urządzeń.** W Linuksie Glow Deck odmawia pracy, gdy działa
-  SignalRGB lub OpenRGB. Port powinien robić to samo.
+Zadanie `windows-app` w CI buduje folder **GlowDeck-windows** do pobrania
+ze strony przebiegu. Uruchom w nim `GlowDeck.exe`. Komunikaty trafiają
+do `%LOCALAPPDATA%\glow-deck\log.txt`, a profile do `%APPDATA%\glow-deck`.
+
+| Polecenie | Działanie |
+| --- | --- |
+| `glow-deck-cli doctor` | Sprawdź urządzenia i czujniki |
+| `glow-deck-cli autostart` | Uruchamiaj po zalogowaniu |
+| `glow-deck-cli autostart --disable` | Wyłącz autostart |
+
+Zamknij wcześniej SignalRGB, OpenRGB i MSI Center.
+
+Temperatura CPU i pobór mocy wymagają
+[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
+uruchomionego jako administrator. Włącz w nim **Options → Remote Web Server → Run**
+z adresem `127.0.0.1` i portem 8085. Bez tego programu w tych miejscach są kreski,
+a efekt Temperatura korzysta z samej karty graficznej.
+
+## Budowanie
+
+W terminalu MSYS2 UCRT64:
+
+```bash
+P=mingw-w64-ucrt-x86_64
+pacman -S $P-gtk4 $P-adwaita-icon-theme $P-python-gobject $P-python-pillow $P-pyinstaller
+python glow_deck.py run
+pyinstaller packaging/windows/glow-deck.spec
+```
+
+## Do sprawdzenia na prawdziwym Windows
+
+1. `glow-deck-cli doctor` wykrywa płytę i ekran. Zapisz wynik.
+2. **Zastosuj RGB** zmienia kolor płyty, a animacje są płynne.
+3. **Włącz wyświetlanie** pokazuje obraz bez artefaktów, także po odłączeniu
+   i podłączeniu ekranu.
+4. GPU ma obciążenie i temperaturę zgodne z Menedżerem zadań.
+5. Z LibreHardwareMonitor pojawia się temperatura CPU i moc.
+6. **Muzyka** reaguje na dźwięk, także po zmianie domyślnego wyjścia.
+   Sprawdź, czy komputer nadal sam zasypia, gdy nic nie gra.
+7. LED-y i ekran gasną przed snem i wracają po wybudzeniu.
+8. Ikona w zasobniku: kliknięcie, menu i powrót po restarcie Eksploratora.
+9. Ikona na pasku zadań, ostrość okna przy skalowaniu 125% i 150%.
+10. Autostart po ponownym zalogowaniu.
+
+## Dalsze prace
+
+- **RAM.** Dostęp do SMBus wymaga podpisanego sterownika jądra. Najlepszym
+  kandydatem jest PawnIO. Zapis pod zły adres SMBus może uszkodzić moduł,
+  więc trzeba to pisać i testować na docelowym komputerze.
+- **Instalator** z wpisem w menu Start i opcją autostartu.
+- **Podpis cyfrowy.** Bez niego SmartScreen ostrzega przy pierwszym uruchomieniu.

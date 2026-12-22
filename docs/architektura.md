@@ -21,14 +21,15 @@ src/glowdeck/
   platforms/
     base.py       kontrakt Platform i transportów
     linux/        hidraw, ttyACM, SMBus, PipeWire, logind, zasobnik KDE, instalator
-    windows/      szkielet portu
+    windows/      HID, port COM, WASAPI, powiadomienia o uśpieniu, zasobnik, autostart
 ```
 
 ## Zasady
 
 - `drivers/` zna bajty, a `platforms/` sposób ich wysłania. Nowe urządzenie
   dostaje moduł w `drivers/`, nowy system katalog w `platforms/`.
-- Moduły systemowe (`fcntl`, `termios`, D-Bus) importuj tylko w `platforms/linux`.
+- Moduły systemowe importuj tylko w `platforms/linux` (`fcntl`, `termios`, D-Bus)
+  i `platforms/windows` (`winreg`, `ctypes.WinDLL`).
   Pilnuje tego `tests/test_portability.py`. GTK i GLib są dozwolone w `panel.py`
   i `background.py`.
 - Błędy urządzeń zgłaszaj jako `OSError`. Panel pokazuje ich treść.

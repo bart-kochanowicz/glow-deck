@@ -27,6 +27,9 @@ def main(argv=None):
 
 
 def entry():
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None:
+            stream.reconfigure(errors="replace")  # a Windows console may lack some characters
     try:
         return main()
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:

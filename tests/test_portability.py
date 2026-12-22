@@ -17,19 +17,10 @@ sys.platform = "win32"
 from pathlib import Path
 from glowdeck import cli, dashboard, effects, lighting, platforms, power, profiles
 from glowdeck.drivers import ene, msi, turing
-from glowdeck.platforms.base import DISPLAY, NotSupported, Sample
+from glowdeck.platforms.base import Sample
 
 platform = platforms.current()
 assert type(platform).__name__ == "WindowsPlatform"
-for call in (platform.board_name, platform.open_lighting, platform.open_display, platform.sensors,
-             platform.audio,
-             lambda: platform.probe(DISPLAY), lambda: platform.memory_devices().__enter__(),
-             lambda: lighting.apply_rgb(profiles.Profile())):
-    try:
-        call()
-    except NotSupported:
-        continue
-    raise AssertionError(call)
 store = profiles.Profiles()
 assert store.path == Path(sys.argv[1]) / "glow-deck/profiles.json", store.path
 store.save("Zażółć", profiles.Profile(header="Gęślą"))

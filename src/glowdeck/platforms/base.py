@@ -10,10 +10,6 @@ LIGHTING = "lighting"  # MSI Mystic Light, HID
 DISPLAY = "display"    # Turing 3,5", port szeregowy USB
 
 
-class NotSupported(OSError):
-    """Funkcja nie ma jeszcze implementacji w tym systemie."""
-
-
 class Sample(NamedTuple):
     """Jeden odczyt czujników. None oznacza niedostępny pomiar."""
     cpu: int | None        # %
@@ -76,6 +72,8 @@ class TrayIcon(Protocol):
 
 class Platform(ABC):
     access_hint = "Brak dostępu do urządzenia"
+    lighting_zones = "JRGB + JARGB + RAM"
+    unique_app = True  # GTK itself keeps one copy of the panel running
 
     @abstractmethod
     def config_dir(self):
@@ -115,6 +113,10 @@ class Platform(ABC):
 
     @abstractmethod
     def tray(self, window) -> TrayIcon: ...
+
+    def show_running(self) -> bool:
+        """Pokaż okno działającej już kopii, jeśli unique_app jest wyłączone."""
+        return False
 
     def add_commands(self, commands):  # noqa: B027
         """Dodaj polecenia systemowe do argparse, z handler=funkcja(args)."""

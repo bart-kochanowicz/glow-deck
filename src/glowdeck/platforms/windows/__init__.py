@@ -1,44 +1,62 @@
-"""Szkielet portu na Windows. Lista prac jest w docs/port-windows.md."""
+"""Implementacja dla Windows 10 i 11. Stan prac jest w docs/port-windows.md."""
 import os
 from contextlib import contextmanager
 from pathlib import Path
 
-from glowdeck.platforms.base import NotSupported, Platform
-
-
-def missing(feature):
-    return NotSupported(f"{feature} — brak obsługi w Windows. Zobacz docs/port-windows.md")
+from glowdeck.platforms.base import DISPLAY, Platform
 
 
 class WindowsPlatform(Platform):
+    access_hint = "Urządzenie jest zajęte przez inny program"
+    lighting_zones = "JRGB + JARGB"
+    unique_app = False  # GTK would need a D-Bus server, show_running does the same
+
     def config_dir(self):
         return Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
 
     def board_name(self):
-        raise missing("Rozpoznanie płyty głównej")
+        from glowdeck.platforms.windows import devices
+        return devices.board_name()
 
     def probe(self, kind):
-        raise missing("Wykrywanie urządzeń")
+        from glowdeck.platforms.windows import devices
+        if kind == DISPLAY:
+            return devices.display_port(), True
+        return devices.lighting_path(), True
 
     def open_lighting(self):
-        raise missing("Podświetlenie MSI")
+        from glowdeck.platforms.windows import devices, io
+        return io.HidDevice(devices.lighting_path())
 
     def open_display(self):
-        raise missing("Ekran USB")
+        from glowdeck.platforms.windows import devices, io
+        return io.SerialPort(devices.display_port())
 
     @contextmanager
     def memory_devices(self):
-        raise missing("Podświetlenie RAM")
-        yield  # pragma: no cover
+        # SMBus needs a kernel driver, so the board works without the modules for now.
+        yield []
 
     def sensors(self):
-        raise missing("Czujniki")
+        from glowdeck.platforms.windows.sensors import Monitor
+        return Monitor()
 
     def audio(self):
-        raise missing("Efekt Muzyka")
+        from glowdeck.platforms.windows.audio import SystemAudio
+        return SystemAudio()
 
     def sleep_events(self, callback):
-        raise missing("Obsługa uśpienia")
+        from glowdeck.platforms.windows.sleep import PowerEvents
+        return PowerEvents(callback)
 
     def tray(self, window):
-        raise missing("Zasobnik systemowy")
+        from glowdeck.platforms.windows.tray import Tray
+        return Tray(window)
+
+    def show_running(self):
+        from glowdeck.platforms.windows.tray import show_running
+        return show_running()
+
+    def add_commands(self, commands):
+        from glowdeck.platforms.windows.commands import register
+        register(commands)

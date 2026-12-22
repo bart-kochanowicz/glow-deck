@@ -13,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 from PIL import Image
 
 from glowdeck import dashboard, effects, lighting, logo, platforms
@@ -58,7 +58,10 @@ PRESETS = ("#FF536D", "#FF9A48", "#FFDE64", "#6BE675", "#54EAC9", "#508FFF", "#B
 
 # Neutral greys, so the only colors on screen are the ones being chosen.
 CSS = b"""
-window {background: #161616; color: #f2f2f2; font: 15px Lato, sans-serif;}
+window {background: #161616; color: #f2f2f2; font: 15px Lato, "Segoe UI", sans-serif;}
+headerbar {background: #161616; color: #f2f2f2; border: none; box-shadow: none; min-height: 40px;}
+headerbar .title {font-size: 14px; font-weight: bold; letter-spacing: 0;}
+windowcontrols button {background: transparent; padding: 6px; min-width: 24px; min-height: 24px;}
 popover contents, listview, row {background: #2e2e2e; color: #f2f2f2;}
 row:selected, row:hover {background: #484848;}
 .error {color: #ff9580;}
@@ -376,7 +379,7 @@ class Panel(Gtk.ApplicationWindow):
         root.append(cards)
         left, right = box(True, 14), box(True, 14)
         for card, text, subtitle in (
-            (left, "Oświetlenie RGB", "MSI Mystic Light   /   JRGB + JARGB + RAM"),
+            (left, "Oświetlenie RGB", f"MSI Mystic Light   /   {self.platform.lighting_zones}"),
             (right, "Ekran USB", "Turing 3,5″   /   480 × 320 px"),
         ):
             cards.append(card)
@@ -980,6 +983,10 @@ def activate(app, autostart=False):
 def main(autostart=False):
     if autostart and "gamescope" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":"):
         return 0
-    app = Gtk.Application(application_id="pl.glowdeck.Panel")
+    platform = platforms.current()
+    if platform.show_running():
+        return 0
+    flags = Gio.ApplicationFlags(0) if platform.unique_app else Gio.ApplicationFlags.NON_UNIQUE
+    app = Gtk.Application(application_id="pl.glowdeck.Panel", flags=flags)
     app.connect("activate", activate, autostart)
     return app.run([])

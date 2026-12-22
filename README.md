@@ -28,7 +28,8 @@ Nie zapisuje ustawień w pamięci trwałej kontrolerów. Sterowanie jest nieofic
 i działa na własną odpowiedzialność. Projekt nie jest powiązany z MSI, Turing
 ani SignalRGB.
 
-Port na Windows jest w planach. [Stan prac](docs/port-windows.md).
+Wersja dla Windows 10 i 11 jest w przygotowaniu i nie była jeszcze sprawdzona
+na komputerze z tym systemem. [Stan prac i uruchomienie](docs/port-windows.md).
 
 ## Uruchomienie
 
@@ -135,7 +136,7 @@ sprzętu ani sieci.
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -t . -s tests
-xvfb-run -a python3 tests/linux/check_panel.py
+xvfb-run -a python3 tests/check_panel.py
 ruff check .
 ```
 
