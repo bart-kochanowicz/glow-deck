@@ -28,8 +28,8 @@ Nie zapisuje ustawień w pamięci trwałej kontrolerów. Sterowanie jest nieofic
 i działa na własną odpowiedzialność. Projekt nie jest powiązany z MSI, Turing
 ani SignalRGB.
 
-Wersja dla Windows 10 i 11 jest w przygotowaniu i nie była jeszcze sprawdzona
-na komputerze z tym systemem. Podświetlenie RAM-u jest tam domyślnie wyłączone.
+Wersja dla Windows 10 i 11 jest w przygotowaniu. Sprawdziliśmy ją częściowo,
+na jednym komputerze z Windows 11. Podświetlenie RAM-u jest tam domyślnie wyłączone.
 [Stan prac i uruchomienie](docs/port-windows.md).
 
 ## Uruchomienie
